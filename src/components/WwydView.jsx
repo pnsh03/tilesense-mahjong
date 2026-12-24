@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import MahjongTile from './MahjongTile.jsx';
 import CoachText from './CoachText.jsx';
+import { copyText } from '../utils/copyText.js';
 import { FeatureGuideStrip } from './HelpGuide.jsx';
 import { WWYD_PUZZLES, getDailyPuzzle } from '../engine/puzzles.js';
 import { SICHUAN_PUZZLES, GUANGDONG_PUZZLES } from '../engine/cnPuzzles.js';
@@ -213,10 +214,13 @@ export default function WwydView({
       lang === 'zh'
         ? `【TileSense ${ruleTitle}每日一题】${puzzle.titleZh}\n手牌：${formatHand(parsed.counts)}${puzzle.voidSuit ? `（定缺：${SUIT_ZH[puzzle.voidSuit]}）` : ''}\n我切了：${tileShortLabel(chosen.discard, 'zh')}（进张 ${chosen.ukeireTotal} 枚）\n最优解：切 ${tileShortLabel(best.discard, 'zh')}（${shantenText(best.shanten, 'zh', rulePack)}，${best.ukeireTotal} 枚进张）\n发给牌友测测手气和牌效 👇`
         : `TileSense ${rulePack.toUpperCase()} WWYD — ${puzzle.titleEn}\nHand: ${formatHand(parsed.counts)}\nMy cut: ${chosen.discardCode} (${chosen.ukeireTotal} ukeire)\nOptimal: ${best.discardCode} (${best.ukeireTotal} ukeire)`;
-    navigator.clipboard?.writeText(text).then(
-      () => onToast(lang === 'zh' ? '已复制分享文案，直接发微信群/小红书测牌友！' : 'Copied share snippet!', 'success'),
-      () => onToast(lang === 'zh' ? '复制失败' : 'Clipboard unavailable', 'error')
-    );
+    copyText(text).then((ok) => {
+      if (ok) {
+        onToast(lang === 'zh' ? '已复制分享文案，直接发微信群/小红书测牌友！' : 'Copied share snippet!', 'success');
+      } else {
+        onToast(lang === 'zh' ? '复制失败' : 'Clipboard unavailable', 'error');
+      }
+    });
   }
 
   const accuracy = stats.solved > 0 ? Math.round((stats.optimal / stats.solved) * 100) : 0;

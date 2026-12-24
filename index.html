@@ -2,18 +2,119 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="牌感教练" />
     <title>牌感教练 · 四川血战 & 广东麻将算番、买马与4人结账助手</title>
     <meta
       name="description"
       content="免费的川麻血战与广东麻将纯数学算番、买马计算、4人散场最少转账结账与清一色多面听小工具，微信点开即用，无需注册。"
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#0b3328" />
+    <style>
+      /* Instant zero-JS shell so slow networks never show a blank screen */
+      body {
+        margin: 0;
+        background: #f6f3eb;
+        color: #182620;
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      }
+      .ts-boot {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .ts-boot-bar {
+        background: #0b3328;
+        color: #f6f3eb;
+        padding: 14px 16px;
+        font-weight: 800;
+        font-size: 16px;
+        letter-spacing: 0.02em;
+      }
+      .ts-boot-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+      }
+      .ts-boot-card {
+        max-width: 340px;
+        background: #ffffff;
+        border: 1px solid #e2dccf;
+        border-radius: 20px;
+        padding: 20px 18px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+      }
+      .ts-boot-title {
+        font-size: 15px;
+        font-weight: 700;
+        color: #0c3b2e;
+        margin: 0 0 6px;
+      }
+      .ts-boot-sub {
+        font-size: 12px;
+        color: #61716a;
+        margin: 0;
+        line-height: 1.6;
+      }
+      .ts-boot-retry {
+        margin-top: 12px;
+        display: none;
+        padding: 8px 14px;
+        border-radius: 10px;
+        border: 0;
+        background: #0c3b2e;
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 700;
+      }
+    </style>
   </head>
   <body class="bg-[#f6f3eb] text-[#182620] antialiased selection:bg-emerald-700/20">
-    <div id="root"></div>
+    <div id="root">
+      <div class="ts-boot">
+        <div class="ts-boot-bar">牌感教练 · 川麻 &amp; 广麻算番计分</div>
+        <div class="ts-boot-body">
+          <div class="ts-boot-card">
+            <p class="ts-boot-title" id="ts-boot-title">正在加载牌桌算番引擎…</p>
+            <p class="ts-boot-sub" id="ts-boot-sub">首次打开需要几秒钟，加载完成后秒算番数、买马与 4 人散场结账。</p>
+            <button type="button" class="ts-boot-retry" id="ts-boot-retry" onclick="location.reload()">刷新重试</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var timer = setTimeout(function () {
+          var sub = document.getElementById('ts-boot-sub');
+          var btn = document.getElementById('ts-boot-retry');
+          if (sub && btn) {
+            sub.textContent = '当前网络较慢或节点受限。可点下方刷新重试，或切换到移动数据 / Wi-Fi 后重新打开。';
+            btn.style.display = 'inline-block';
+          }
+        }, 7000);
+        window.__TS_CLEAR_BOOT__ = function () { clearTimeout(timer); };
+        window.addEventListener('error', function () {
+          var title = document.getElementById('ts-boot-title');
+          var sub = document.getElementById('ts-boot-sub');
+          var btn = document.getElementById('ts-boot-retry');
+          if (title && sub && btn) {
+            title.textContent = '页面加载遇到网络或系统兼容问题';
+            sub.textContent = '请点击下方按钮重试；若在微信里打不开，可点右上角「…」选择「在浏览器打开」。';
+            btn.style.display = 'inline-block';
+          }
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

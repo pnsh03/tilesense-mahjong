@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import {
   Flame,
   Layers,
@@ -10,14 +10,54 @@ import {
   MessageSquarePlus,
   Sparkles,
 } from 'lucide-react';
-import WwydView from './components/WwydView.jsx';
-import ChinitsuView from './components/ChinitsuView.jsx';
 import CnScoreCalcView from './components/CnScoreCalcView.jsx';
-import SandboxView from './components/SandboxView.jsx';
-import EarlyBirdModal from './components/EarlyBirdModal.jsx';
-import SettingsModal from './components/SettingsModal.jsx';
-import FeedbackModal from './components/FeedbackModal.jsx';
-import { GlossaryModal } from './components/HelpGuide.jsx';
+
+// Lazy-load secondary tabs and modals so mobile / slow-network first paint stays tiny & fast
+const WwydView = lazy(() => import('./components/WwydView.jsx'));
+const ChinitsuView = lazy(() => import('./components/ChinitsuView.jsx'));
+const SandboxView = lazy(() => import('./components/SandboxView.jsx'));
+const EarlyBirdModal = lazy(() => import('./components/EarlyBirdModal.jsx'));
+const SettingsModal = lazy(() => import('./components/SettingsModal.jsx'));
+const FeedbackModal = lazy(() => import('./components/FeedbackModal.jsx'));
+const GlossaryModal = lazy(() =>
+  import('./components/HelpGuide.jsx').then((m) => ({ default: m.GlossaryModal }))
+);
+
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="bg-white border border-rose-200 rounded-2xl p-6 text-center space-y-3">
+          <div className="text-sm font-bold text-rose-700">当前模块加载异常</div>
+          <p className="text-xs text-[#61716a]">可能是网络波动导致脚本没拉完，点下面刷新即可恢复。</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 rounded-xl bg-[#0c3b2e] text-white text-xs font-bold cursor-pointer"
+          >
+            刷新页面
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function TabLoadingFallback() {
+  return (
+    <div className="bg-white border border-[#e4dfd3] rounded-3xl p-8 text-center text-xs text-[#61716a]">
+      正在加载该功能模块…
+    </div>
+  );
+}
 
 const RULE_PACKS = [
   { id: 'sichuan', zh: '四川麻将（血战）' },
@@ -239,48 +279,52 @@ export default function App() {
         </section>
 
         {/* Active Tool Workspace */}
-        {tab === 'score' && (
-          <CnScoreCalcView
-            rulePack={rulePack}
-            lang={lang}
-            showCodes={showCodes}
-            onOpenGlossary={() => setGlossaryOpen(true)}
-            onToast={showToast}
-          />
-        )}
-        {tab === 'wwyd' && (
-          <WwydView
-            rulePack={rulePack}
-            lang={lang}
-            showCodes={showCodes}
-            apiConfig={apiConfig}
-            aiUsesLeft={aiUsesLeft}
-            onConsumeAiUse={handleConsumeAiUse}
-            onOpenWaitlist={openWaitlist}
-            onOpenGlossary={() => setGlossaryOpen(true)}
-            onToast={showToast}
-          />
-        )}
-        {tab === 'chinitsu' && (
-          <ChinitsuView
-            lang={lang}
-            showCodes={showCodes}
-            onOpenGlossary={() => setGlossaryOpen(true)}
-          />
-        )}
-        {tab === 'sandbox' && (
-          <SandboxView
-            rulePack={rulePack}
-            lang={lang}
-            showCodes={showCodes}
-            apiConfig={apiConfig}
-            aiUsesLeft={aiUsesLeft}
-            onConsumeAiUse={handleConsumeAiUse}
-            onOpenWaitlist={openWaitlist}
-            onOpenGlossary={() => setGlossaryOpen(true)}
-            onToast={showToast}
-          />
-        )}
+        <ErrorBoundary>
+          <Suspense fallback={<TabLoadingFallback />}>
+            {tab === 'score' && (
+              <CnScoreCalcView
+                rulePack={rulePack}
+                lang={lang}
+                showCodes={showCodes}
+                onOpenGlossary={() => setGlossaryOpen(true)}
+                onToast={showToast}
+              />
+            )}
+            {tab === 'wwyd' && (
+              <WwydView
+                rulePack={rulePack}
+                lang={lang}
+                showCodes={showCodes}
+                apiConfig={apiConfig}
+                aiUsesLeft={aiUsesLeft}
+                onConsumeAiUse={handleConsumeAiUse}
+                onOpenWaitlist={openWaitlist}
+                onOpenGlossary={() => setGlossaryOpen(true)}
+                onToast={showToast}
+              />
+            )}
+            {tab === 'chinitsu' && (
+              <ChinitsuView
+                lang={lang}
+                showCodes={showCodes}
+                onOpenGlossary={() => setGlossaryOpen(true)}
+              />
+            )}
+            {tab === 'sandbox' && (
+              <SandboxView
+                rulePack={rulePack}
+                lang={lang}
+                showCodes={showCodes}
+                apiConfig={apiConfig}
+                aiUsesLeft={aiUsesLeft}
+                onConsumeAiUse={handleConsumeAiUse}
+                onOpenWaitlist={openWaitlist}
+                onOpenGlossary={() => setGlossaryOpen(true)}
+                onToast={showToast}
+              />
+            )}
+          </Suspense>
+        </ErrorBoundary>
       </main>
 
       {/* Calm Utility Footer (holds secondary toggles out of beginners' way) */}
@@ -333,31 +377,41 @@ export default function App() {
         </div>
       )}
 
-      <FeedbackModal
-        open={feedbackOpen}
-        rulePack={rulePack}
-        activeTab={tab}
-        onClose={() => setFeedbackOpen(false)}
-        onToast={showToast}
-      />
+      <Suspense fallback={null}>
+        {feedbackOpen && (
+          <FeedbackModal
+            open={feedbackOpen}
+            rulePack={rulePack}
+            activeTab={tab}
+            onClose={() => setFeedbackOpen(false)}
+            onToast={showToast}
+          />
+        )}
 
-      <GlossaryModal open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
+        {glossaryOpen && (
+          <GlossaryModal open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
+        )}
 
-      <EarlyBirdModal
-        open={waitlistOpen}
-        lang={lang}
-        sourceTab={`${rulePack}:${waitlistSource}`}
-        onClose={() => setWaitlistOpen(false)}
-        onToast={showToast}
-      />
+        {waitlistOpen && (
+          <EarlyBirdModal
+            open={waitlistOpen}
+            lang={lang}
+            sourceTab={`${rulePack}:${waitlistSource}`}
+            onClose={() => setWaitlistOpen(false)}
+            onToast={showToast}
+          />
+        )}
 
-      <SettingsModal
-        open={settingsOpen}
-        lang={lang}
-        apiConfig={apiConfig}
-        onSave={handleSaveApiConfig}
-        onClose={() => setSettingsOpen(false)}
-      />
+        {settingsOpen && (
+          <SettingsModal
+            open={settingsOpen}
+            lang={lang}
+            apiConfig={apiConfig}
+            onSave={handleSaveApiConfig}
+            onClose={() => setSettingsOpen(false)}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

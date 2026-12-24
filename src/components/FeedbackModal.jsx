@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { MessageSquarePlus, X, CheckCircle2, Copy, Loader2 } from 'lucide-react';
+import { copyText } from '../utils/copyText.js';
 
 const CATEGORIES = [
   { id: 'rule_bug', label: '算番 / 规则有出入' },
@@ -60,10 +61,13 @@ export default function FeedbackModal({ open, rulePack, activeTab, onClose, onTo
   }
 
   function handleCopyWechat() {
-    navigator.clipboard?.writeText(submittedText).then(
-      () => onToast('已复制反馈内容，直接粘贴到微信发给作者就行！', 'success'),
-      () => onToast('复制失败，请长按上方文字复制', 'error')
-    );
+    copyText(submittedText).then((ok) => {
+      if (ok) {
+        onToast('已复制反馈内容，直接粘贴到微信发给作者就行！', 'success');
+      } else {
+        onToast('复制失败，请长按上方文字复制', 'error');
+      }
+    });
   }
 
   function resetAndClose() {

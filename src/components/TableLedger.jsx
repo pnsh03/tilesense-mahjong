@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Users, PlusCircle, RotateCcw, Copy, Undo2, ArrowRight, Receipt, Award } from 'lucide-react';
 import { calcMinimumTransfers, calcTableAwards } from '../engine/settlement.js';
+import { copyText } from '../utils/copyText.js';
 
 const DEFAULT_PLAYERS = ['东家（我）', '南家（下家）', '西家（对家）', '北家（上家）'];
 
@@ -141,10 +142,13 @@ export default function TableLedger({ rulePack, latestResult, isDemoHand = false
       }
     }
 
-    navigator.clipboard?.writeText(lines.join('\n')).then(
-      () => onToast?.('已复制散场结账战报（含转账方案 + 趣味称号），直接发微信群！', 'success'),
-      () => onToast?.('复制失败', 'error')
-    );
+    copyText(lines.join('\n')).then((ok) => {
+      if (ok) {
+        onToast?.('已复制散场结账战报（含转账方案 + 趣味称号），直接发微信群！', 'success');
+      } else {
+        onToast?.('复制失败，请截图发群', 'error');
+      }
+    });
   }
 
   return (
