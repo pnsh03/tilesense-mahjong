@@ -56,6 +56,7 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
   const [opts, setOpts] = useState(presets[0].opts);
   const [parseError, setParseError] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [isDemoHand, setIsDemoHand] = useState(true);
 
   useEffect(() => {
     const first = isSichuan ? SC_PRESETS[0] : GD_PRESETS[0];
@@ -63,6 +64,7 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
     setNotationInput(first.hand);
     setOpts(first.opts);
     setParseError('');
+    setIsDemoHand(true);
   }, [isSichuan]);
 
   const counts = useMemo(() => {
@@ -94,6 +96,7 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
     }
     setParseError('');
     setTiles(p.tiles);
+    setIsDemoHand(false);
   }
 
   function addTile(id) {
@@ -102,6 +105,7 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
     setTiles(next);
     setNotationInput(formatHand(next));
     setParseError('');
+    setIsDemoHand(false);
   }
 
   function removeTileAt(idx) {
@@ -109,6 +113,7 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
     setTiles(next);
     setNotationInput(formatHand(next));
     setParseError('');
+    setIsDemoHand(false);
   }
 
   function loadPreset(preset) {
@@ -116,6 +121,7 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
     setNotationInput(preset.hand);
     setOpts(preset.opts);
     setParseError('');
+    setIsDemoHand(true);
   }
 
   const keyboardRows = isSichuan
@@ -165,6 +171,7 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
                 setTiles([]);
                 setNotationInput('');
                 setParseError('');
+                setIsDemoHand(false);
               }}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#dcd5c5] hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
             >
@@ -176,10 +183,18 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
 
         {/* 14-Tile Green Rack */}
         <div className="rounded-2xl bg-gradient-to-b from-[#0e4233] to-[#0a2f25] p-3.5 sm:p-5 text-white">
-          <div className="flex items-center justify-between text-xs text-emerald-100/85 mb-3">
-            <span>
-              当前已选 <strong>{tiles.length} / 14</strong> 张
-              {tiles.length > 0 && <span className="text-emerald-200/70 ml-1.5">（点牌可移除）</span>}
+          <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-emerald-100/85 mb-3">
+            <span className="flex items-center gap-2 flex-wrap">
+              <span>
+                当前已选 <strong>{tiles.length} / 14</strong> 张
+              </span>
+              {isDemoHand ? (
+                <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40 text-[11px] font-bold">
+                  演示示例 · 点右上角「清空重选」拼你自己的牌
+                </span>
+              ) : (
+                tiles.length > 0 && <span className="text-emerald-200/70">（点牌可移除）</span>
+              )}
             </span>
             {tiles.length < 14 && (
               <span className="px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 font-bold">
@@ -475,7 +490,7 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
       </div>
 
       {/* 4-Player Table Score Ledger */}
-      <TableLedger rulePack={rulePack} latestResult={result} onToast={onToast} />
+      <TableLedger rulePack={rulePack} latestResult={result} isDemoHand={isDemoHand} onToast={onToast} />
 
       {/* Compact Quick Reference Card (Collapsible so it doesn't crowd the screen) */}
       <details className="bg-white border border-[#e4dfd3] rounded-2xl p-4 shadow-xs text-xs text-[#31423b]">

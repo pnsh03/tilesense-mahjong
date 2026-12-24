@@ -4,7 +4,8 @@ import { calcMinimumTransfers, calcTableAwards } from '../engine/settlement.js';
 
 const DEFAULT_PLAYERS = ['东家（我）', '南家（下家）', '西家（对家）', '北家（上家）'];
 
-export default function TableLedger({ rulePack, latestResult, onToast }) {
+export default function TableLedger({ rulePack, latestResult, isDemoHand = false, onToast }) {
+  const storageKey = `ts_ledger_rounds_${rulePack}`;
   const [players, setPlayers] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('ts_ledger_players') || 'null');
@@ -16,16 +17,30 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
 
   const [rounds, setRounds] = useState(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem('ts_ledger_rounds') || '[]');
+      const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
       return Array.isArray(saved) ? saved : [];
     } catch {
       return [];
     }
   });
 
+  // Switch round history cleanly per rule pack (never mix Sichuan & Guangdong rounds!)
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      setRounds(Array.isArray(saved) ? saved : []);
+    } catch {
+      setRounds([]);
+    }
+    setShowCheckout(false);
+  }, [storageKey]);
+
   const [winnerIdx, setWinnerIdx] = useState(0);
   const [loserIdx, setLoserIdx] = useState(1);
+  // In Sichuan Bloody (血战到底), already-won players exit, so subsequent Tsumo may only charge 2 or 1 active players!
+  const [activePayers, setActivePayers] = useState([true, true, true, true]);
   const [showCheckout, setShowCheckout] = useState(false);
+  const [recordCooldown, setRecordCooldown] = useState(false);
 
   useEffect(() => {
     try {
@@ -37,11 +52,11 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem('ts_ledger_rounds', JSON.stringify(rounds));
+      localStorage.setItem(storageKey, JSON.stringify(rounds));
     } catch {
       // ignore
     }
-  }, [rounds]);
+  }, [rounds, storageKey]);
 
   const totals = useMemo(() => {
     const t = [0, 0, 0, 0];
@@ -59,17 +74,28 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
   }
 
   function recordCurrentHand() {
-    if (!latestResult?.valid) return;
+    if (!latestResult?.valid || recordCooldown) return;
     const deltas = [0, 0, 0, 0];
+    let payerCount = 0;
+
     if (latestResult.isTsumo) {
       for (let i = 0; i < 4; i++) {
-        if (i === winnerIdx) deltas[i] = latestResult.perPayer * 3;
-        else deltas[i] = -latestResult.perPayer;
+        if (i === winnerIdx) continue;
+        // In Sichuan Blood Battle, skip already-exited players; in Guangdong, all 3 others pay
+        if (rulePack === 'sichuan' && !activePayers[i]) continue;
+        deltas[i] = -latestResult.perPayer;
+        payerCount++;
       }
+      if (payerCount === 0) {
+        onToast?.('请至少勾选 1 位在场未胡的付钱玩家', 'error');
+        return;
+      }
+      deltas[winnerIdx] = latestResult.perPayer * payerCount;
     } else {
       const actualLoser = loserIdx === winnerIdx ? (winnerIdx + 1) % 4 : loserIdx;
       deltas[winnerIdx] = latestResult.perPayer;
       deltas[actualLoser] = -latestResult.perPayer;
+      payerCount = 1;
     }
 
     const summary = latestResult.items.map((it) => it.zh).join(' + ');
@@ -79,6 +105,7 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
       winnerIdx,
       loserIdx: latestResult.isTsumo ? -1 : loserIdx === winnerIdx ? (winnerIdx + 1) % 4 : loserIdx,
       isTsumo: latestResult.isTsumo,
+      payerCount,
       fan: latestResult.effectiveFan,
       perPayer: latestResult.perPayer,
       horse: latestResult.horseHitCount || 0,
@@ -86,7 +113,9 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
       deltas,
     };
     setRounds((prev) => [nextRound, ...prev].slice(0, 50));
-    onToast?.('已记入 4 人牌桌账本！', 'success');
+    setRecordCooldown(true);
+    setTimeout(() => setRecordCooldown(false), 1500);
+    onToast?.(`已记入第 #${rounds.length + 1} 局！`, 'success');
   }
 
   function copyScoreboard() {
@@ -246,18 +275,52 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
               </label>
             )}
 
+            {latestResult.isTsumo && rulePack === 'sichuan' && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold text-[#475850]">付钱在场家（血战已胡可取消勾选）：</span>
+                {players.map((p, i) =>
+                  i === winnerIdx ? null : (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() =>
+                        setActivePayers((prev) => prev.map((v, idx) => (idx === i ? !v : v)))
+                      }
+                      className={`px-2 py-0.5 rounded-md border font-semibold cursor-pointer ${
+                        activePayers[i]
+                          ? 'bg-emerald-100 border-emerald-400 text-emerald-900'
+                          : 'bg-slate-100 border-slate-300 text-slate-400 line-through'
+                      }`}
+                    >
+                      {p || DEFAULT_PLAYERS[i]}
+                    </button>
+                  )
+                )}
+              </div>
+            )}
+
             <span className="text-[#5d6e67]">
-              （{latestResult.isTsumo ? `三家各付 ${latestResult.perPayer}` : `点炮付 ${latestResult.perPayer}`}）
+              {isDemoHand ? '（当前为示例牌型，可点记账试用）' : ''}
             </span>
           </div>
 
           <button
             type="button"
+            disabled={recordCooldown}
             onClick={recordCurrentHand}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0c3b2e] hover:bg-[#12503f] text-white font-bold cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0c3b2e] hover:bg-[#12503f] disabled:bg-emerald-700 text-white font-bold cursor-pointer disabled:cursor-default"
           >
             <PlusCircle className="w-4 h-4 text-amber-300" />
-            记入本局（+{latestResult.totalWin}）
+            {recordCooldown
+              ? `✓ 已记入 #${rounds.length}`
+              : `记入本局（+${
+                  latestResult.isTsumo
+                    ? latestResult.perPayer *
+                      (rulePack === 'sichuan'
+                        ? [0, 1, 2, 3].filter((i) => i !== winnerIdx && activePayers[i]).length
+                        : 3)
+                    : latestResult.perPayer
+                }）`}
           </button>
         </div>
       )}
@@ -346,7 +409,7 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
                   </span>
                 </div>
                 <span className="font-mono font-bold text-emerald-700">
-                  +{r.isTsumo ? r.perPayer * 3 : r.perPayer} 分
+                  +{r.isTsumo ? r.perPayer * (r.payerCount ?? 3) : r.perPayer} 分
                 </span>
               </div>
             ))}
