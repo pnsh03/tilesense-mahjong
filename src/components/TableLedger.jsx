@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Users, PlusCircle, RotateCcw, Copy, Undo2 } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Users, PlusCircle, RotateCcw, Copy, Undo2, ArrowRight, Receipt, Award } from 'lucide-react';
+import { calcMinimumTransfers, calcTableAwards } from '../engine/settlement.js';
 
 const DEFAULT_PLAYERS = ['东家（我）', '南家（下家）', '西家（对家）', '北家（上家）'];
 
@@ -24,6 +25,7 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
 
   const [winnerIdx, setWinnerIdx] = useState(0);
   const [loserIdx, setLoserIdx] = useState(1);
+  const [showCheckout, setShowCheckout] = useState(false);
 
   useEffect(() => {
     try {
@@ -41,10 +43,16 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
     }
   }, [rounds]);
 
-  const totals = [0, 0, 0, 0];
-  for (const r of rounds) {
-    for (let i = 0; i < 4; i++) totals[i] += r.deltas[i];
-  }
+  const totals = useMemo(() => {
+    const t = [0, 0, 0, 0];
+    for (const r of rounds) {
+      for (let i = 0; i < 4; i++) t[i] += r.deltas[i];
+    }
+    return t;
+  }, [rounds]);
+
+  const transfers = useMemo(() => calcMinimumTransfers(players, totals), [players, totals]);
+  const awards = useMemo(() => calcTableAwards(players, rounds, totals), [players, rounds, totals]);
 
   function updateName(idx, name) {
     setPlayers((prev) => prev.map((p, i) => (i === idx ? name : p)));
@@ -84,37 +92,57 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
   function copyScoreboard() {
     const title = rulePack === 'sichuan' ? '四川血战' : '广东麻将';
     const lines = [
-      `【TileSense ${title} · 4人牌局战报】（共 ${rounds.length} 局）`,
+      `🀄【牌感教练 · ${title}散场战报】（共 ${rounds.length} 局）`,
+      '',
+      '📊 最终总分：',
       ...players.map((p, i) => `• ${p || DEFAULT_PLAYERS[i]}：${totals[i] >= 0 ? `+${totals[i]}` : totals[i]} 分`),
     ];
-    if (rounds[0]) {
-      const r = rounds[0];
-      lines.push(
-        `最近一局：${players[r.winnerIdx]} ${r.isTsumo ? '自摸' : `胡 ${players[r.loserIdx]}`}（${r.fan}番${r.horse ? ` · 中${r.horse}马` : ''}，${r.isTsumo ? `三家各付${r.perPayer}` : `付${r.perPayer}`}）`
-      );
+
+    if (transfers.length > 0) {
+      lines.push('', '💸 最省事转账方案（只需转 ' + transfers.length + ' 笔）：');
+      for (const t of transfers) {
+        lines.push(`• ${t.fromName} ➜ 给 ${t.toName} 转 ${t.amount} 分`);
+      }
     }
+
+    if (awards.length > 0) {
+      lines.push('', '🏅 本场趣味榜单：');
+      for (const a of awards) {
+        lines.push(`• ${a.emoji} ${a.title}：${a.player}（${a.detail}）`);
+      }
+    }
+
     navigator.clipboard?.writeText(lines.join('\n')).then(
-      () => onToast?.('已复制 4 人微信战报，直接发群里结算！', 'success'),
+      () => onToast?.('已复制散场结账战报（含转账方案 + 趣味称号），直接发微信群！', 'success'),
       () => onToast?.('复制失败', 'error')
     );
   }
 
   return (
-    <div className="bg-white border border-[#e4dfd3] rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+    <div className="bg-white border border-[#e4dfd3] rounded-3xl p-4 sm:p-6 shadow-xs space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Users className="w-5 h-5 text-emerald-700" />
           <div>
             <h3 className="font-bold text-sm sm:text-base text-[#182620]">
-              4 人牌桌实时计分账本（线下搓麻将 / 四人实测记账用）
+              4 人牌桌计分账本 & 散场智能结账
             </h3>
             <p className="text-[11px] text-[#64746d]">
-              上面算完胡牌番数和买马，点一下“记入本局”自动算清 4 家总账，还能一键发微信群战报。
+              上面算完胡牌点「记入本局」，打完点「散场结账」自动算最少转账次数 + 颁雀神/慈善家称号。
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowCheckout((v) => !v)}
+            disabled={rounds.length === 0}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-[#14231c] disabled:opacity-40 cursor-pointer"
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            {showCheckout ? '收起结账单' : '散场结账'}
+          </button>
           <button
             type="button"
             onClick={copyScoreboard}
@@ -136,7 +164,10 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
           </button>
           <button
             type="button"
-            onClick={() => setRounds([])}
+            onClick={() => {
+              setRounds([]);
+              setShowCheckout(false);
+            }}
             disabled={rounds.length === 0}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[#dfd8c8] hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40 cursor-pointer"
             title="清零重开"
@@ -147,7 +178,7 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
         </div>
       </div>
 
-      {/* 4 Player Score Cards (Editable Names) */}
+      {/* 4 Player Score Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {players.map((name, idx) => (
           <div
@@ -177,7 +208,7 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
         ))}
       </div>
 
-      {/* Quick Record Bar tied to current calculator result */}
+      {/* Quick Record Bar */}
       {latestResult?.valid && (
         <div className="rounded-xl bg-[#f9f6ef] border border-[#e3dccb] p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
@@ -216,7 +247,7 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
             )}
 
             <span className="text-[#5d6e67]">
-              （将按上方结果记账：{latestResult.isTsumo ? `三家各付 ${latestResult.perPayer}` : `点炮付 ${latestResult.perPayer}`}）
+              （{latestResult.isTsumo ? `三家各付 ${latestResult.perPayer}` : `点炮付 ${latestResult.perPayer}`}）
             </span>
           </div>
 
@@ -228,6 +259,74 @@ export default function TableLedger({ rulePack, latestResult, onToast }) {
             <PlusCircle className="w-4 h-4 text-amber-300" />
             记入本局（+{latestResult.totalWin}）
           </button>
+        </div>
+      )}
+
+      {/* Smart Minimum-Transfer Checkout & Fun Awards Panel */}
+      {showCheckout && rounds.length > 0 && (
+        <div className="rounded-2xl bg-gradient-to-br from-[#0e4233] to-[#0a2f25] text-[#f6f3eb] p-4 sm:p-5 space-y-4 shadow-md border border-[#1a5c49]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-bold text-amber-300 uppercase tracking-wider">
+                散场智能结账单 · 共 {rounds.length} 局
+              </div>
+              <h4 className="text-base sm:text-lg font-extrabold mt-0.5">
+                最省事转账方案（只需转 {transfers.length} 笔，全部结清）
+              </h4>
+            </div>
+            <button
+              type="button"
+              onClick={copyScoreboard}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#11231c] text-xs font-bold cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              一键复制发微信群
+            </button>
+          </div>
+
+          {transfers.length === 0 ? (
+            <div className="text-xs text-emerald-100/85 bg-black/20 rounded-xl p-3">
+              四家正好打平，无需转账！
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {transfers.map((t, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl bg-white/10 border border-white/15 px-3.5 py-3 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                    <span className="text-rose-200">{t.fromName}</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span className="text-emerald-200">{t.toName}</span>
+                  </div>
+                  <span className="font-mono text-base font-extrabold text-amber-300">
+                    {t.amount} 分
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {awards.length > 0 && (
+            <div className="pt-2 border-t border-white/15 space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-200">
+                <Award className="w-4 h-4 text-amber-300" />
+                本场趣味颁奖
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {awards.map((a) => (
+                  <div key={a.id} className="rounded-xl bg-black/25 border border-white/10 p-2.5 text-xs">
+                    <div className="font-bold text-amber-300">
+                      {a.emoji} {a.title}
+                    </div>
+                    <div className="font-bold text-white mt-0.5">{a.player}</div>
+                    <div className="text-[11px] text-emerald-100/75">{a.detail}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

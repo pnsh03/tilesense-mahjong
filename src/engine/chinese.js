@@ -509,8 +509,13 @@ export function scoreSichuanHand(counts14, options = {}) {
         fan: handGen,
       });
     }
+    const pairGroups = [];
+    for (let i = 0; i < 34; i++) {
+      for (let k = 0; k < counts14[i] / 2; k++) pairGroups.push([i, i]);
+    }
     results.push({
       decompText: '七对牌型（7 对）',
+      groups: pairGroups,
       items,
     });
   }
@@ -554,6 +559,7 @@ export function scoreSichuanHand(counts14, options = {}) {
         ...d.melds.map((m) => m.tiles.map(tileCode).join('')),
         `${tileCode(d.pair)}${tileCode(d.pair)}`,
       ].join(' | '),
+      groups: [...d.melds.map((m) => m.tiles), [d.pair, d.pair]],
       items,
     });
   }
@@ -604,6 +610,7 @@ export function scoreSichuanHand(counts14, options = {}) {
       totalWin,
       isTsumo: effectiveTsumo,
       decompText: r.decompText,
+      groups: r.groups,
     };
   });
 
@@ -645,8 +652,13 @@ export function scoreGuangdongHand(counts14, options = {}) {
 
   // 1. 十三幺 (must be closed)
   if (!hasOpenMeld && isKokushiComplete(counts14)) {
+    const all14 = [];
+    for (let i = 0; i < 34; i++) {
+      for (let k = 0; k < counts14[i]; k++) all14.push(i);
+    }
     results.push({
       decompText: '十三幺（国士无双）',
+      groups: [all14],
       items: [{ zh: '十三幺（爆棚）', en: 'Thirteen Orphans (Limit)', fan: maxFan }],
     });
   }
@@ -663,7 +675,11 @@ export function scoreGuangdongHand(counts14, options = {}) {
     if (isQing) items.push({ zh: '清一色', en: 'Full Flush', fan: 4 });
     else if (isHun) items.push({ zh: '混一色', en: 'Half Flush', fan: 2 });
     if (isAllHonors) items.push({ zh: '字一色（爆棚）', en: 'All Honors', fan: maxFan });
-    results.push({ decompText: '七小对（7 对）', items });
+    const pairGroups = [];
+    for (let i = 0; i < 34; i++) {
+      for (let k = 0; k < counts14[i] / 2; k++) pairGroups.push([i, i]);
+    }
+    results.push({ decompText: '七小对（7 对）', groups: pairGroups, items });
   }
 
   // 3. Regular 4 melds + 1 pair
@@ -719,6 +735,7 @@ export function scoreGuangdongHand(counts14, options = {}) {
         ...d.melds.map((m) => m.tiles.map(tileCode).join('')),
         `${tileCode(d.pair)}${tileCode(d.pair)}`,
       ].join(' | '),
+      groups: [...d.melds.map((m) => m.tiles), [d.pair, d.pair]],
       items,
     });
   }
@@ -760,6 +777,7 @@ export function scoreGuangdongHand(counts14, options = {}) {
       totalWin,
       isTsumo,
       decompText: r.decompText,
+      groups: r.groups,
     };
   });
 

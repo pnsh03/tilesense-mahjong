@@ -1,0 +1,16 @@
+{
+  "name": "牌感教练 · 川麻广麻算番记账",
+  "short_name": "牌感教练",
+  "description": "四川血战与广东麻将确定性算番、买马、4人散场智能结账与牌效训练助手",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f3eb",
+  "theme_color": "#0b3328",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
