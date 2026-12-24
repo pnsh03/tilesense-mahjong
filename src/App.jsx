@@ -4,12 +4,11 @@ import {
   Layers,
   Calculator,
   Microscope,
-  Sparkles,
   Settings,
-  Eye,
   ShieldCheck,
   HelpCircle,
   MessageSquarePlus,
+  Sparkles,
 } from 'lucide-react';
 import WwydView from './components/WwydView.jsx';
 import ChinitsuView from './components/ChinitsuView.jsx';
@@ -18,12 +17,11 @@ import SandboxView from './components/SandboxView.jsx';
 import EarlyBirdModal from './components/EarlyBirdModal.jsx';
 import SettingsModal from './components/SettingsModal.jsx';
 import FeedbackModal from './components/FeedbackModal.jsx';
-import { WelcomeIntroBanner, GlossaryModal } from './components/HelpGuide.jsx';
+import { GlossaryModal } from './components/HelpGuide.jsx';
 
-// Note: Riichi (overseas) engine & views remain safely in codebase, hidden from UI for domestic beta.
 const RULE_PACKS = [
-  { id: 'sichuan', zh: '四川麻将 · 血战到底' },
-  { id: 'guangdong', zh: '广东麻将 · 鸡平胡/买马' },
+  { id: 'sichuan', zh: '四川麻将（血战）' },
+  { id: 'guangdong', zh: '广东麻将（鸡平胡/买马）' },
 ];
 
 export default function App() {
@@ -37,18 +35,11 @@ export default function App() {
   });
   const [tab, setTab] = useState('score');
   const lang = 'zh';
-  const [showCodes, setShowCodes] = useState(true);
-  const [showIntro, setShowIntro] = useState(() => {
-    try {
-      return localStorage.getItem('ts_hide_intro') !== '1';
-    } catch {
-      return true;
-    }
-  });
+  const [showCodes, setShowCodes] = useState(false); // Cleaner tiles by default (no confusing "1m/5p" for beginners)
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [waitlistOpen, setWaitlistOpen] = useState(false);
-  const [waitlistSource, setWaitlistSource] = useState('header');
+  const [waitlistSource, setWaitlistSource] = useState('footer');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState(null);
 
@@ -75,7 +66,7 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3800);
+    const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -83,24 +74,6 @@ export default function App() {
     setRulePack(nextRule);
     try {
       localStorage.setItem('ts_rule_pack', nextRule);
-    } catch {
-      // ignore
-    }
-  }
-
-  function handleDismissIntro() {
-    setShowIntro(false);
-    try {
-      localStorage.setItem('ts_hide_intro', '1');
-    } catch {
-      // ignore
-    }
-  }
-
-  function handleShowIntroAgain() {
-    setShowIntro(true);
-    try {
-      localStorage.removeItem('ts_hide_intro');
     } catch {
       // ignore
     }
@@ -133,112 +106,46 @@ export default function App() {
     setWaitlistOpen(true);
   }
 
-  const tabs = [
+  const scenarios = [
     {
       id: 'score',
       icon: Calculator,
-      zh: rulePack === 'sichuan' ? '川麻算番算倍' : '广麻算番+买马',
+      title: rulePack === 'sichuan' ? '胡牌算钱 & 4人记账' : '胡牌算钱 + 买马记账',
+      desc: rulePack === 'sichuan' ? '点出14张牌，秒算几番几倍' : '秒算番数、中几马和4家账',
     },
     {
       id: 'wwyd',
       icon: Flame,
-      zh: rulePack === 'sichuan' ? '血战实战刷题' : '广麻实战刷题',
+      title: '10 秒点牌练手感',
+      desc: '点一张打出去，马上看对错',
     },
     {
       id: 'chinitsu',
       icon: Layers,
-      zh: '清一色多面听',
+      title: '清一色猜听哪张',
+      desc: '专治清一色数不清听口',
     },
     {
       id: 'sandbox',
       icon: Microscope,
-      zh: rulePack === 'sichuan' ? '定缺+自由牌效' : '自由手牌分析',
+      title: rulePack === 'sichuan' ? '输我的牌：定缺+出牌' : '输我的牌：教我打哪张',
+      desc: '把实战手牌点进去直接算',
     },
   ];
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Header (sticky on desktop, normal flow on mobile so 375px phones keep full screen space) */}
-      <header className="sm:sticky sm:top-0 z-30 bg-[#0b3328]/95 backdrop-blur border-b border-[#195443] text-[#f6f3eb]">
-        <div className="max-w-6xl mx-auto px-4 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
-          {/* Brand */}
-          <div className="flex items-center gap-2.5">
-            <img src="/favicon.svg" alt="TileSense" className="w-8 h-8 rounded-lg shadow" />
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-extrabold text-base sm:text-lg tracking-tight leading-none">
-                  TileSense · 牌感教练
-                </h1>
-                <span className="text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                  川麻 · 广麻专版
-                </span>
-              </div>
-              <p className="hidden sm:block text-[11px] text-emerald-200/80 mt-0.5">
-                100% 纯数学麻将算牌助手 · 开局定缺 / 算番买马 / 清一色多面听 / AI 人话拆解
-              </p>
+      {/* Ultra-Clean Single-Tier Header */}
+      <header className="sm:sticky sm:top-0 z-30 bg-[#0b3328] text-[#f6f3eb] border-b border-[#195443]">
+        <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          {/* Brand + Rule Switcher */}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <img src="/favicon.svg" alt="TileSense" className="w-7 h-7 rounded-lg shadow" />
+              <span className="font-extrabold text-base tracking-tight">牌感教练</span>
             </div>
-          </div>
 
-          {/* Right Controls */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setGlossaryOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/20 border border-white/20 cursor-pointer"
-            >
-              <HelpCircle className="w-3.5 h-3.5 text-amber-300" />
-              <span>使用帮助</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowCodes((v) => !v)}
-              title="显示或隐藏牌面左上角标号（如 1m、5p）"
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer transition ${
-                showCodes
-                  ? 'bg-white/15 border-white/25 text-white'
-                  : 'bg-transparent border-white/15 text-emerald-200/70'
-              }`}
-            >
-              <Eye className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">牌面标号</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 cursor-pointer"
-              title="AI 教练接口设置（可选）"
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setFeedbackOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-500/40 cursor-pointer"
-            >
-              <MessageSquarePlus className="w-3.5 h-3.5" />
-              <span>提建议</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openWaitlist('header')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-[#14231c] cursor-pointer shadow-xs"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">早鸟内测</span>
-              <span className="sm:hidden">内测</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Rule Pack Selector + Feature Tabs */}
-        <div className="border-t border-white/10 bg-[#092920]">
-          <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2">
-            {/* Rule Switcher */}
-            <div className="flex items-center gap-1.5 overflow-x-auto">
+            <div className="inline-flex rounded-full bg-black/25 p-0.5 border border-white/10">
               {RULE_PACKS.map((r) => {
                 const active = rulePack === r.id;
                 return (
@@ -246,54 +153,101 @@ export default function App() {
                     key={r.id}
                     type="button"
                     onClick={() => handleRuleChange(r.id)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-                      active
-                        ? 'bg-amber-400 text-[#11231c] shadow-xs'
-                        : 'bg-white/10 text-emerald-100 hover:bg-white/20'
+                    className={`px-3 py-1 rounded-full text-xs font-bold transition cursor-pointer ${
+                      active ? 'bg-amber-400 text-[#11231c] shadow-xs' : 'text-emerald-100/80 hover:text-white'
                     }`}
                   >
-                    <span>{r.zh}</span>
+                    {r.zh}
                   </button>
                 );
               })}
             </div>
+          </div>
 
-            {/* Feature Tabs */}
-            <nav className="flex gap-1 overflow-x-auto no-scrollbar">
-              {tabs.map((item) => {
-                const Icon = item.icon;
-                const active = tab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTab(item.id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                      active
-                        ? 'bg-[#f6f3eb] text-[#0c3b2e] shadow-xs'
-                        : 'text-emerald-100/80 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    {item.zh}
-                  </button>
-                );
-              })}
-            </nav>
+          {/* Minimal Header Actions */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setGlossaryOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white/10 hover:bg-white/20 cursor-pointer"
+            >
+              <HelpCircle className="w-3.5 h-3.5 text-amber-300" />
+              <span>新手词典</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFeedbackOpen(true)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-[#14231c] cursor-pointer"
+            >
+              <MessageSquarePlus className="w-3.5 h-3.5" />
+              <span>提建议</span>
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-5 space-y-5">
-        {showIntro && (
-          <WelcomeIntroBanner
-            onJumpTab={(t) => setTab(t)}
-            onDismiss={handleDismissIntro}
+      {/* Main Container (Focused max-w-5xl, generous breathing room) */}
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-5 space-y-5">
+        {/* Crystal-Clear 3-Second Scenario Selector */}
+        <section className="space-y-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-sm font-bold text-[#35463e]">
+              你想干嘛？选一个直接用：
+            </h2>
+            <span className="text-[11px] text-[#6a7a73]">
+              免费算牌工具 · 无注册无广告
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {scenarios.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`text-left p-3 sm:p-3.5 rounded-2xl border transition cursor-pointer ${
+                    active
+                      ? 'bg-[#0c3b2e] text-white border-[#0c3b2e] shadow-md'
+                      : 'bg-white text-[#182620] border-[#e2dccf] hover:border-emerald-600/60 hover:bg-[#fcfaf4]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <div
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                        active ? 'bg-amber-400 text-[#11231c]' : 'bg-[#f2ede1] text-[#0c3b2e]'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="font-bold text-xs sm:text-sm leading-tight">{item.title}</div>
+                  </div>
+                  <p
+                    className={`text-[11px] mt-1.5 leading-snug ${
+                      active ? 'text-emerald-100/85' : 'text-[#61716a]'
+                    }`}
+                  >
+                    {item.desc}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Active Tool Workspace */}
+        {tab === 'score' && (
+          <CnScoreCalcView
+            rulePack={rulePack}
+            lang={lang}
+            showCodes={showCodes}
             onOpenGlossary={() => setGlossaryOpen(true)}
+            onToast={showToast}
           />
         )}
-
         {tab === 'wwyd' && (
           <WwydView
             rulePack={rulePack}
@@ -314,15 +268,6 @@ export default function App() {
             onOpenGlossary={() => setGlossaryOpen(true)}
           />
         )}
-        {tab === 'score' && (
-          <CnScoreCalcView
-            rulePack={rulePack}
-            lang={lang}
-            showCodes={showCodes}
-            onOpenGlossary={() => setGlossaryOpen(true)}
-            onToast={showToast}
-          />
-        )}
         {tab === 'sandbox' && (
           <SandboxView
             rulePack={rulePack}
@@ -338,16 +283,39 @@ export default function App() {
         )}
       </main>
 
-      {/* Footer */}
+      {/* Calm Utility Footer (holds secondary toggles out of beginners' way) */}
       <footer className="border-t border-[#e3ddd0] bg-[#efeae0]/70 py-5 mt-8">
-        <div className="max-w-6xl mx-auto px-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[#5d6d66]">
+        <div className="max-w-5xl mx-auto px-4 flex flex-wrap items-center justify-between gap-3 text-xs text-[#5d6d66]">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-700" />
-            <span>
-              TileSense 牌感教练 — 纯数学确定性麻将引擎（四川血战 / 广东麻将），绝不让 AI 瞎算听牌和番数。
-            </span>
+            <span>TileSense 牌感教练 · 100% 纯数学确定性算牌，无筹码无博彩</span>
           </div>
-          <span>纯教学与算番工具 · 无筹码无博彩</span>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setShowCodes((v) => !v)}
+              className="hover:text-[#0c3b2e] underline-offset-2 hover:underline cursor-pointer"
+            >
+              {showCodes ? '隐藏牌面字母标号' : '显示牌面字母标号 (1m/5p)'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="inline-flex items-center gap-1 hover:text-[#0c3b2e] cursor-pointer"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              AI 追问配置
+            </button>
+            <button
+              type="button"
+              onClick={() => openWaitlist('footer')}
+              className="inline-flex items-center gap-1 font-semibold text-emerald-800 hover:underline cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+              预约内测新功能
+            </button>
+          </div>
         </div>
       </footer>
 
@@ -365,16 +333,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Floating Feedback Button for Mobile & Desktop Friends */}
-      <button
-        type="button"
-        onClick={() => setFeedbackOpen(true)}
-        className="fixed bottom-5 left-5 z-40 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[#0c3b2e] hover:bg-[#12503f] text-amber-300 text-xs font-bold shadow-lg border border-emerald-600/50 cursor-pointer"
-      >
-        <MessageSquarePlus className="w-4 h-4" />
-        <span>提建议 / 吐槽</span>
-      </button>
-
       <FeedbackModal
         open={feedbackOpen}
         rulePack={rulePack}
@@ -383,11 +341,7 @@ export default function App() {
         onToast={showToast}
       />
 
-      <GlossaryModal
-        open={glossaryOpen}
-        onClose={() => setGlossaryOpen(false)}
-        onShowIntroAgain={handleShowIntroAgain}
-      />
+      <GlossaryModal open={glossaryOpen} onClose={() => setGlossaryOpen(false)} />
 
       <EarlyBirdModal
         open={waitlistOpen}

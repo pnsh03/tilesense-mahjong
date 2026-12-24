@@ -197,32 +197,17 @@ export default function SandboxView({
 
   return (
     <div className="space-y-5">
-      <FeatureGuideStrip
-        title={rulePack === 'sichuan' ? '怎么用「定缺 + 自由牌效」测自己的牌？' : '怎么用「自由手牌分析」测自己的牌？'}
-        steps={
-          rulePack === 'sichuan'
-            ? ['点「清空」，直接在下方麻将键盘点满你手里摸到的 14 张牌（或点上方示例体验）', '中间卡片会自动对比「缺万 / 缺筒 / 缺条」哪种最划算，也可以点选你实际定的缺', '下方立刻排出切哪张牌进张最多，点击任意一行看右侧人话拆解']
-            : ['点「清空」，直接在下方麻将键盘点满你手里摸到的 14 张牌', '凑满 14 张后，下方自动按听牌速度与有效进张数从高到低排行', '点击排行中的任意一种切牌，右侧立即给出对应的教练拆解与对比']
-        }
-        tip="小技巧：点击绿桌上的牌即可移除；输入框也支持直接粘贴简写（如 23456m23456p78p39s）。"
-        onOpenGlossary={onOpenGlossary}
-      />
-
-      <div className="bg-white border border-[#e4dfd3] rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+      <div className="bg-white border border-[#e4dfd3] rounded-3xl p-4 sm:p-6 shadow-xs space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Microscope className="w-5 h-5 text-emerald-700" />
-            <h2 className="font-bold text-base sm:text-lg text-[#182620]">
-              {rulePack === 'sichuan'
-                ? '川麻定缺决策 + 14 张自由牌效分析仪'
-                : rulePack === 'guangdong'
-                  ? '广东麻将 14 张自由牌效分析仪'
-                  : lang === 'zh'
-                    ? '立直日麻 14 张自由牌效分析仪'
-                    : 'Free 14-Tile Hand Efficiency Sandbox'}
+          <div>
+            <h2 className="font-extrabold text-base sm:text-lg text-[#182620]">
+              {rulePack === 'sichuan' ? '输你的 14 张手牌：秒算定缺 & 最优出牌' : '输你的 14 张手牌：秒算打哪张最快'}
             </h2>
+            <p className="text-xs text-[#607069] mt-0.5">
+              点「清空」后，在下面点满你手里摸到的 14 张牌（点绿桌上的牌可删除），下方直接出最佳打法。
+            </p>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {samples.map((s) => (
               <button
                 key={s.hand}
@@ -230,28 +215,18 @@ export default function SandboxView({
                 onClick={() => handleNotationChange(s.hand)}
                 className="px-2.5 py-1 rounded-lg text-xs font-medium bg-[#f4f0e6] hover:bg-[#e8e2d2] text-[#283931] cursor-pointer"
               >
-                {lang === 'zh' ? s.labelZh : s.labelEn}
+                {s.labelZh}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => handleNotationChange('')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-[#dcd5c5] hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              清空
+            </button>
           </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2 items-center">
-          <input
-            type="text"
-            value={inputStr}
-            onChange={(e) => handleNotationChange(e.target.value)}
-            placeholder={rulePack === 'sichuan' ? '输入 14 张手牌，如 23456m23456p78p39s' : '输入 14 张手牌，如 22345m678m111z55z9p'}
-            className="flex-1 min-w-[230px] font-mono text-sm px-3.5 py-2 rounded-xl border border-[#dcd5c5] bg-[#fcfbf8] outline-none focus:border-emerald-700"
-          />
-          <button
-            type="button"
-            onClick={() => handleNotationChange('')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#dcd5c5] hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            {lang === 'zh' ? '清空' : 'Clear'}
-          </button>
         </div>
         {err && <p className="text-xs text-rose-600 font-medium">{err}</p>}
 

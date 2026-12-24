@@ -86,17 +86,6 @@ export default function ChinitsuView({ lang, showCodes, onOpenGlossary }) {
 
   return (
     <div className="space-y-5">
-      <FeatureGuideStrip
-        title="怎么玩「清一色多面听」训练？"
-        steps={[
-          '绿色牌桌上是一手已经听牌的 13 张同花色手牌',
-          '在下方 1～9 中点选「所有」摸来就能胡的牌（多面听往往能胡 3～9 种牌，可多选！）',
-          '点黄色「提交核对」，系统会用绿/黄/红框标出对、漏、错，并列出每张听牌的完整拆解',
-        ]}
-        tip="入门建议先从「入门 (2–3面)」练起，熟悉后再挑战下方的经典必背牌型（如九莲宝灯九面听）。"
-        onOpenGlossary={onOpenGlossary}
-      />
-
       {/* Controls Bar */}
       <div className="bg-white border border-[#e4dfd3] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">

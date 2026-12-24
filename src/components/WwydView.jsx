@@ -223,134 +223,57 @@ export default function WwydView({
 
   return (
     <div className="space-y-5">
-      <FeatureGuideStrip
-        title={rulePack === 'sichuan' ? '怎么玩「血战实战刷题」？' : '怎么玩「广麻实战刷题」？'}
-        steps={
-          rulePack === 'sichuan'
-            ? ['看清右上角红框的【本局定缺】花色', '直接点击绿色牌桌里的任意一张牌表示“打出它”', '下方立刻给出最优解对比、有效进张明细和教练人话讲解']
-            : ['观察绿桌上的 14 张实战手牌', '直接点击你觉得最该打出去的那张牌', '下方立刻对比最优打法的听牌枚数、番型潜力和人话解释']
-        }
-        tip="提示：看不懂“几向听”“有效进张”或牌面小字母？点右侧「术语说明」1 分钟看懂。"
-        onOpenGlossary={onOpenGlossary}
-      />
+      {/* Main Felt Tabletop Card — First Thing You See! */}
+      <div className="rounded-3xl bg-gradient-to-b from-[#0e4233] to-[#0a2f25] p-4 sm:p-7 text-[#f6f3eb] shadow-lg border border-[#195947]">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <div>
+            <div className="flex items-center gap-2 text-xs text-emerald-200/90 mb-1">
+              <span>{puzzle.contextZh}</span>
+              <span className="text-emerald-300/60">·</span>
+              <span>已刷 {stats.solved} 题（命中 {accuracy}%）</span>
+            </div>
+            <h2 className="text-lg sm:text-2xl font-bold tracking-tight">
+              {puzzle.titleZh}
+            </h2>
+            <p className="text-xs sm:text-sm text-emerald-100/80 mt-1">
+              {puzzle.tipZh}
+            </p>
+          </div>
 
-      {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#e4dfd3] rounded-2xl p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => selectPuzzle(daily.id)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-              puzzle.id === daily.id
-                ? 'bg-[#0c3b2e] text-amber-300'
-                : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
-            }`}
-          >
-            <Flame className="w-3.5 h-3.5" />
-            {lang === 'zh' ? '今日推荐一题' : 'Daily WWYD'}
-          </button>
-
-          {[
-            ['all', lang === 'zh' ? `全部 (${deck.length})` : `All (${deck.length})`],
-            ['beginner', lang === 'zh' ? '入门' : 'Beginner'],
-            ['intermediate', lang === 'zh' ? '进阶' : 'Intermediate'],
-            ['advanced', lang === 'zh' ? '高难' : 'Advanced'],
-          ].map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => {
-                setTierFilter(k);
-                const list = k === 'all' ? deck : deck.filter((p) => p.tier === k);
-                if (list.length && !list.some((p) => p.id === puzzle.id)) {
-                  selectPuzzle(list[0].id);
-                }
-              }}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
-                tierFilter === k
-                  ? 'bg-emerald-700 text-white'
-                  : 'bg-[#f4f0e6] text-[#4b5a53] hover:bg-[#eae4d6]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-4 text-xs text-[#54645d]">
-          <span>
-            {lang === 'zh' ? '已刷' : 'Solved'}: <strong className="text-[#182620]">{stats.solved}</strong>
-          </span>
-          <span>
-            {lang === 'zh' ? '最优命中' : 'Accuracy'}: <strong className="text-emerald-700">{accuracy}%</strong>
-          </span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
+            {rulePack === 'sichuan' && puzzle.voidSuit && (
+              <div className="flex items-center gap-1.5 bg-rose-500/25 px-3 py-1.5 rounded-xl border border-rose-400/40">
+                <span className="text-xs font-bold text-rose-200">本局定缺</span>
+                <span className="text-base font-extrabold text-white">缺{SUIT_ZH[puzzle.voidSuit]}</span>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => stepPuzzle(-1)}
-              className="p-1.5 rounded-lg border border-[#dfd9ca] hover:bg-[#f4f0e6] cursor-pointer"
-              title="Prev"
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
+              title="上一题"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={() => stepPuzzle(1)}
-              className="p-1.5 rounded-lg border border-[#dfd9ca] hover:bg-[#f4f0e6] cursor-pointer"
-              title="Next"
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
+              title="下一题"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>
-      </div>
-
-      {/* Main Felt Tabletop Card */}
-      <div className="rounded-3xl bg-gradient-to-b from-[#0e4233] to-[#0a2f25] p-5 sm:p-7 text-[#f6f3eb] shadow-lg border border-[#195947]">
-        <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
-          <div>
-            <div className="flex items-center gap-2 text-xs text-emerald-200/90 mb-1">
-              <span className="px-2 py-0.5 rounded bg-white/10 font-mono uppercase">{puzzle.id}</span>
-              <span>{lang === 'zh' ? puzzle.contextZh : puzzle.contextEn}</span>
-            </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
-              {lang === 'zh' ? puzzle.titleZh : puzzle.titleEn}
-            </h2>
-            <p className="text-xs sm:text-sm text-emerald-100/80 mt-1">
-              {lang === 'zh' ? puzzle.tipZh : puzzle.tipEn}
-            </p>
-          </div>
-
-          {rulePack === 'sichuan' && puzzle.voidSuit && (
-            <div className="flex items-center gap-2 bg-rose-500/20 px-4 py-2.5 rounded-xl border border-rose-400/40">
-              <span className="text-xs font-bold text-rose-200">本局定缺</span>
-              <span className="text-lg font-extrabold text-white">缺{SUIT_ZH[puzzle.voidSuit]}</span>
-            </div>
-          )}
-
-          {rulePack === 'riichi' && doraTileId >= 0 && (
-            <div className="flex items-center gap-2.5 bg-black/25 px-3.5 py-2 rounded-xl border border-white/10">
-              <span className="text-xs font-semibold text-amber-300 uppercase tracking-wider">
-                {lang === 'zh' ? '宝牌' : 'Dora'}
-              </span>
-              <MahjongTile tileId={doraTileId} size="xs" showCode={showCodes} />
-            </div>
-          )}
-        </div>
 
         {/* 14-Tile Interactive Rack */}
-        <div className="bg-black/20 rounded-2xl p-4 sm:p-5 border border-white/10">
-          <div className="text-xs text-emerald-200/80 mb-3 flex items-center justify-between">
+        <div className="bg-black/20 rounded-2xl p-3.5 sm:p-5 border border-white/10">
+          <div className="text-xs sm:text-sm font-bold text-amber-300 mb-3 flex items-center justify-between gap-2">
             <span>
               {chosenDiscard === null
-                ? lang === 'zh'
-                  ? '点击下方 14 张手牌中的任意一张，选择你的切牌：'
-                  : 'Click any tile from your 14-tile hand to choose your discard:'
-                : lang === 'zh'
-                  ? '已锁定选择（绿框 = 确定性最优解，红框 = 你的选择）'
-                  : 'Result locked (Green = Math Optimal, Red = Your Choice)'}
+                ? '👇 轮到你出牌了：直接点下面任意一张麻将把它打出去！'
+                : '✅ 已出牌（绿框 = 最优打法，红框 = 你的选择）'}
             </span>
-            <span className="font-mono text-[11px] text-emerald-300/70">{formatHand(parsed.counts)}</span>
           </div>
 
           <div className="grid grid-cols-7 gap-1 sm:flex sm:flex-wrap sm:items-end sm:justify-center sm:gap-2">
