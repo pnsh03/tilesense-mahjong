@@ -1,7 +1,12 @@
 /**
- * Deterministic Minimum-Transfer Settlement & Fun Table Awards for 4-Player Mahjong.
- * Zero floating-point error (integer/cent safe), guarantees <= N-1 transfers (at most 3 for 4 players).
+ * Deterministic Minimum-Settlement & Gentle Table Awards for 4-Player Mahjong.
+ * Zero floating-point error, guarantees <= N-1 settlements (at most 3 for 4 players).
  */
+export function verifyZeroSum(totals) {
+  const sum = (totals || []).reduce((acc, v) => acc + (Number(v) || 0), 0);
+  return { balanced: sum === 0, sum };
+}
+
 export function calcMinimumTransfers(players, totals) {
   const creditors = [];
   const debtors = [];
@@ -13,7 +18,7 @@ export function calcMinimumTransfers(players, totals) {
     else if (val < 0) debtors.push({ idx: i, name, amount: -val });
   }
 
-  // Sort largest first to minimize split transfers
+  // Sort largest first to minimize split settlements
   creditors.sort((a, b) => b.amount - a.amount);
   debtors.sort((a, b) => b.amount - a.amount);
 
@@ -44,7 +49,7 @@ export function calcMinimumTransfers(players, totals) {
 }
 
 /**
- * Compute fun party awards from round history & totals (for shareable WeChat summary).
+ * Compute gentle, friendly party awards from round history & totals.
  */
 export function calcTableAwards(players, rounds, totals) {
   if (!rounds || rounds.length === 0) return [];
@@ -63,27 +68,30 @@ export function calcTableAwards(players, rounds, totals) {
   if (mvpIdx >= 0) {
     awards.push({
       id: 'mvp',
-      emoji: '🏆',
+      emoji: '',
       title: '本场雀神',
       player: safeName(mvpIdx),
-      detail: `净赢 +${maxScore} 分`,
+      detail: `净胜 +${maxScore} 分`,
     });
   }
 
-  // 2. 自摸永动机 (Most Tsumo wins)
+  // 2. 自摸王 (Most Tsumo wins)
   const tsumoCounts = [0, 0, 0, 0];
   const dealInCounts = [0, 0, 0, 0];
   const horseTotals = [0, 0, 0, 0];
 
   for (const r of rounds) {
-    if (r.isTsumo && r.winnerIdx >= 0 && r.winnerIdx < 4) {
-      tsumoCounts[r.winnerIdx]++;
-    }
-    if (!r.isTsumo && r.loserIdx >= 0 && r.loserIdx < 4) {
-      dealInCounts[r.loserIdx]++;
-    }
-    if (r.horse > 0 && r.winnerIdx >= 0 && r.winnerIdx < 4) {
-      horseTotals[r.winnerIdx] += r.horse;
+    const entryType = r.type || 'hu';
+    if (entryType === 'hu') {
+      if (r.isTsumo && r.winnerIdx >= 0 && r.winnerIdx < 4) {
+        tsumoCounts[r.winnerIdx]++;
+      }
+      if (!r.isTsumo && r.loserIdx >= 0 && r.loserIdx < 4) {
+        dealInCounts[r.loserIdx]++;
+      }
+      if (r.horse > 0 && r.winnerIdx >= 0 && r.winnerIdx < 4) {
+        horseTotals[r.winnerIdx] += r.horse;
+      }
     }
   }
 
@@ -92,26 +100,25 @@ export function calcTableAwards(players, rounds, totals) {
     const idx = tsumoCounts.indexOf(maxTsumo);
     awards.push({
       id: 'tsumo_king',
-      emoji: '🎯',
-      title: '自摸永动机',
+      emoji: '',
+      title: '自摸王',
       player: safeName(idx),
       detail: `自摸 ${maxTsumo} 把`,
     });
   }
 
-  // 3. 慈善家 / 点炮王
+  // 3. 最佳气氛组 (gentle alternative to 慈善家/点炮王)
   const maxDealIn = Math.max(...dealInCounts);
   if (maxDealIn > 0) {
     const idx = dealInCounts.indexOf(maxDealIn);
     awards.push({
       id: 'dealin_king',
-      emoji: '💸',
-      title: '全场慈善家',
+      emoji: '',
+      title: '最佳气氛组',
       player: safeName(idx),
-      detail: `点炮 ${maxDealIn} 次`,
+      detail: `送牌助攻 ${maxDealIn} 次`,
     });
   } else {
-    // Fallback: biggest net donor if all wins were Tsumo
     let minScore = 0;
     let donorIdx = -1;
     for (let i = 0; i < 4; i++) {
@@ -123,10 +130,10 @@ export function calcTableAwards(players, rounds, totals) {
     if (donorIdx >= 0) {
       awards.push({
         id: 'donor',
-        emoji: '💸',
-        title: '最大赞助商',
+        emoji: '',
+        title: '最佳气氛组',
         player: safeName(donorIdx),
-        detail: `慷慨赞助 ${Math.abs(minScore)} 分`,
+        detail: `净积分 ${minScore} 分`,
       });
     }
   }
@@ -137,7 +144,7 @@ export function calcTableAwards(players, rounds, totals) {
     const idx = horseTotals.indexOf(maxHorse);
     awards.push({
       id: 'horse_lucky',
-      emoji: '🐎',
+      emoji: '',
       title: '买马锦鲤',
       player: safeName(idx),
       detail: `累计中 ${maxHorse} 匹马`,

@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
-import CnScoreCalcView from './components/CnScoreCalcView.jsx';
+import HowToWinView from './components/HowToWinView.jsx';
 
-const WwydView = lazy(() => import('./components/WwydView.jsx'));
-const ChinitsuView = lazy(() => import('./components/ChinitsuView.jsx'));
-const SandboxView = lazy(() => import('./components/SandboxView.jsx'));
+const CnScoreCalcView = lazy(() => import('./components/CnScoreCalcView.jsx'));
+const TableLedger = lazy(() => import('./components/TableLedger.jsx'));
+const PracticeHub = lazy(() => import('./components/PracticeHub.jsx'));
 const EarlyBirdModal = lazy(() => import('./components/EarlyBirdModal.jsx'));
 const SettingsModal = lazy(() => import('./components/SettingsModal.jsx'));
 const FeedbackModal = lazy(() => import('./components/FeedbackModal.jsx'));
@@ -47,16 +47,11 @@ function TabLoadingFallback() {
   );
 }
 
-const RULE_PACKS = [
-  { id: 'sichuan', label: '川麻' },
-  { id: 'guangdong', label: '广麻' },
-];
-
 const NAV_TABS = [
-  { id: 'score', label: '算番记账' },
-  { id: 'wwyd', label: '练牌感' },
-  { id: 'chinitsu', label: '清一色' },
-  { id: 'sandbox', label: '手牌推演' },
+  { id: 'learn', label: '① 怎么胡' },
+  { id: 'practice', label: '② 练出牌' },
+  { id: 'score', label: '③ 算番' },
+  { id: 'ledger', label: '④ 记账' },
 ];
 
 export default function App() {
@@ -68,15 +63,23 @@ export default function App() {
       return 'sichuan';
     }
   });
-  const [tab, setTab] = useState('score');
+  // Default home tab = ① 怎么胡 (so beginners immediately understand how to play & win)
+  const [tab, setTab] = useState('learn');
   const lang = 'zh';
   const [showCodes, setShowCodes] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackCategory, setFeedbackCategory] = useState('rule_bug');
   const [waitlistOpen, setWaitlistOpen] = useState(false);
   const [waitlistSource, setWaitlistSource] = useState('footer');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState(null);
+
+  // Cross-module handoff state
+  const [calcDraft, setCalcDraft] = useState(null);
+  const [pendingLedgerResult, setPendingLedgerResult] = useState(null);
+  const [calcContext, setCalcContext] = useState(null);
 
   const [apiConfig, setApiConfig] = useState(() => {
     try {
@@ -101,7 +104,7 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2800);
+    const t = setTimeout(() => setToast(null), 2600);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -141,61 +144,94 @@ export default function App() {
     setWaitlistOpen(true);
   }
 
+  const handleTryInCalc = useCallback((hand, opts) => {
+    setCalcDraft({ hand, opts, ts: Date.now() });
+    setTab('score');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleSendToLedger = useCallback((res) => {
+    setPendingLedgerResult(res);
+    setTab('ledger');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenFeedback = useCallback((cat = 'rule_bug') => {
+    setFeedbackCategory(cat);
+    setFeedbackOpen(true);
+    setMenuOpen(false);
+  }, []);
+
   return (
     <div className="min-h-screen flex flex-col bg-[#f5f6f7] text-[#191919]">
-      {/* Clean WeChat-style Top Navigation Bar */}
+      {/* 360px-Safe Compact Header (<= 240px content width, zero wrap) */}
       <header className="sticky top-0 z-30 bg-white border-b border-[#ebedf0]">
-        <div className="max-w-3xl mx-auto px-3.5 h-12 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <span className="font-bold text-[15px] tracking-tight text-[#191919]">牌感</span>
-            <div className="inline-flex rounded-lg bg-[#f0f2f4] p-0.5">
-              {RULE_PACKS.map((r) => {
-                const active = rulePack === r.id;
-                return (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => handleRuleChange(r.id)}
-                    className={`px-3 py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
-                      active
-                        ? 'bg-white text-[#155e43] shadow-2xs'
-                        : 'text-[#666666] hover:text-[#191919]'
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                );
-              })}
-            </div>
+        <div className="max-w-3xl mx-auto px-3 h-11 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="font-bold text-[15px] tracking-tight text-[#191919] shrink-0">牌感</span>
+            <select
+              aria-label="选择麻将地区"
+              value={rulePack}
+              onChange={(e) => handleRuleChange(e.target.value)}
+              className="px-2 py-1 rounded-md bg-[#f0f2f4] text-xs font-semibold text-[#155e43] outline-none cursor-pointer"
+            >
+              <option value="sichuan">川麻血战 ▾</option>
+              <option value="guangdong">广麻(内测) ▾</option>
+            </select>
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-[#666666]">
+          <div className="flex items-center gap-1.5 relative shrink-0">
             <button
               type="button"
-              onClick={() => setGlossaryOpen(true)}
-              className="hover:text-[#191919] cursor-pointer py-1"
-            >
-              词典
-            </button>
-            <button
-              type="button"
-              onClick={() => setFeedbackOpen(true)}
-              className="hover:text-[#191919] cursor-pointer py-1"
+              onClick={() => handleOpenFeedback('rule_bug')}
+              className="px-2.5 py-1 rounded-md bg-[#eef6f2] text-[#155e43] text-xs font-semibold cursor-pointer"
             >
               反馈
             </button>
             <button
               type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="hover:text-[#191919] cursor-pointer py-1"
+              aria-label="更多菜单"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="w-7 h-7 rounded-md bg-[#f4f5f7] hover:bg-[#e8eaed] text-[#444444] text-sm font-bold flex items-center justify-center cursor-pointer"
             >
-              设置
+              ⋯
             </button>
+
+            {menuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setMenuOpen(false)}
+                />
+                <div className="absolute right-0 top-9 z-50 w-28 bg-white border border-[#e7e9ec] rounded-lg shadow-lg py-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGlossaryOpen(true);
+                      setMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 hover:bg-[#f5f6f7] text-[#333333] cursor-pointer"
+                  >
+                    麻将词典
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettingsOpen(true);
+                      setMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 hover:bg-[#f5f6f7] text-[#333333] cursor-pointer"
+                  >
+                    显示设置
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
 
-        {/* Clean Underline Tab Strip (zero giant cards) */}
-        <nav className="max-w-3xl mx-auto px-2 grid grid-cols-4 border-t border-[#f2f3f5]">
+        {/* 44px Touch-Friendly 4-Module Tab Bar */}
+        <nav className="max-w-3xl mx-auto px-1 grid grid-cols-4 border-t border-[#f2f3f5]">
           {NAV_TABS.map((item) => {
             const active = tab === item.id;
             return (
@@ -203,13 +239,13 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`relative py-2.5 text-[13px] text-center transition cursor-pointer ${
-                  active ? 'font-semibold text-[#155e43]' : 'text-[#666666] hover:text-[#191919]'
+                className={`relative h-11 text-[13px] flex items-center justify-center transition cursor-pointer ${
+                  active ? 'font-bold text-[#155e43]' : 'text-[#666666] hover:text-[#191919]'
                 }`}
               >
                 {item.label}
                 {active && (
-                  <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-full bg-[#155e43]" />
+                  <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-7 h-[2.5px] rounded-full bg-[#155e43]" />
                 )}
               </button>
             );
@@ -217,49 +253,51 @@ export default function App() {
         </nav>
       </header>
 
-      {/* Focused Mobile-First Main Container */}
+      {/* Main Content */}
       <main className="flex-1 max-w-3xl w-full mx-auto px-3 py-3 sm:py-4">
         <ErrorBoundary>
           <Suspense fallback={<TabLoadingFallback />}>
+            {tab === 'learn' && (
+              <HowToWinView
+                rulePack={rulePack}
+                showCodes={showCodes}
+                onTryInCalc={handleTryInCalc}
+                onGoTab={setTab}
+                onToast={showToast}
+              />
+            )}
+
+            {tab === 'practice' && (
+              <PracticeHub
+                rulePack={rulePack}
+                lang={lang}
+                showCodes={showCodes}
+                apiConfig={apiConfig}
+                aiUsesLeft={aiUsesLeft}
+                onConsumeAiUse={handleConsumeAiUse}
+                onOpenWaitlist={openWaitlist}
+                onOpenGlossary={() => setGlossaryOpen(true)}
+                onToast={showToast}
+              />
+            )}
+
             {tab === 'score' && (
               <CnScoreCalcView
                 rulePack={rulePack}
-                lang={lang}
                 showCodes={showCodes}
-                onOpenGlossary={() => setGlossaryOpen(true)}
-                onToast={showToast}
+                externalDraft={calcDraft}
+                onClearDraft={() => setCalcDraft(null)}
+                onSendToLedger={handleSendToLedger}
+                onReportRuleBug={() => handleOpenFeedback('rule_bug')}
+                onContextChange={setCalcContext}
               />
             )}
-            {tab === 'wwyd' && (
-              <WwydView
+
+            {tab === 'ledger' && (
+              <TableLedger
                 rulePack={rulePack}
-                lang={lang}
-                showCodes={showCodes}
-                apiConfig={apiConfig}
-                aiUsesLeft={aiUsesLeft}
-                onConsumeAiUse={handleConsumeAiUse}
-                onOpenWaitlist={openWaitlist}
-                onOpenGlossary={() => setGlossaryOpen(true)}
-                onToast={showToast}
-              />
-            )}
-            {tab === 'chinitsu' && (
-              <ChinitsuView
-                lang={lang}
-                showCodes={showCodes}
-                onOpenGlossary={() => setGlossaryOpen(true)}
-              />
-            )}
-            {tab === 'sandbox' && (
-              <SandboxView
-                rulePack={rulePack}
-                lang={lang}
-                showCodes={showCodes}
-                apiConfig={apiConfig}
-                aiUsesLeft={aiUsesLeft}
-                onConsumeAiUse={handleConsumeAiUse}
-                onOpenWaitlist={openWaitlist}
-                onOpenGlossary={() => setGlossaryOpen(true)}
+                pendingCalcResult={pendingLedgerResult}
+                onClearPending={() => setPendingLedgerResult(null)}
                 onToast={showToast}
               />
             )}
@@ -267,10 +305,9 @@ export default function App() {
         </ErrorBoundary>
       </main>
 
-      {/* Minimal Quiet Footer */}
       <footer className="py-5 text-center text-[11px] text-[#999999]">
         <div className="max-w-3xl mx-auto px-4">
-          仅供亲友打牌计分娱乐 · 各地规则有差异可在右上角「反馈」留言
+          仅供亲友娱乐计分 · 规则差异请点右上角「反馈」
         </div>
       </footer>
 
@@ -292,6 +329,8 @@ export default function App() {
             open={feedbackOpen}
             rulePack={rulePack}
             activeTab={tab}
+            initialCategory={feedbackCategory}
+            calcContext={calcContext}
             onClose={() => setFeedbackOpen(false)}
             onToast={showToast}
           />

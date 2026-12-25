@@ -1,8 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import MahjongTile from './MahjongTile.jsx';
-import TableLedger from './TableLedger.jsx';
 import { parseHand, formatHand } from '../engine/tiles.js';
-import { scoreSichuanHand, scoreGuangdongHand } from '../engine/chinese.js';
+import {
+  scoreSichuanHand,
+  scoreGuangdongHand,
+  analyzeHandWaits13,
+  analyzeNonWinning14,
+} from '../engine/chinese.js';
+import { trackEvent } from '../utils/diagnostics.js';
 
 const SC_PRESETS = [
   {
@@ -18,10 +23,10 @@ const SC_PRESETS = [
     opts: { isTsumo: false, hasOpenMeld: false, tsumoMode: 'jiafan', extraGen: 0, isGangKai: false, isHaiDi: false, isJinGou: false, baseStake: 1, maxFan: 4 },
   },
   {
-    id: 'sc-huazhu',
-    label: '花猪',
-    hand: '123m456p789s234p55s',
-    opts: { isTsumo: false, hasOpenMeld: false, tsumoMode: 'jiafan', extraGen: 0, isGangKai: false, isHaiDi: false, isJinGou: false, baseStake: 1, maxFan: 4 },
+    id: 'sc-wait13',
+    label: '13张查听牌',
+    hand: '123456789m2355p',
+    opts: { isTsumo: true, hasOpenMeld: false, tsumoMode: 'jiafan', extraGen: 0, isGangKai: false, isHaiDi: false, isJinGou: false, baseStake: 1, maxFan: 4 },
   },
 ];
 
@@ -30,23 +35,31 @@ const GD_PRESETS = [
     id: 'gd-hp',
     label: '混一色碰碰胡',
     hand: '111333555m111z55z',
-    opts: { isTsumo: true, hasOpenMeld: false, baseStake: 1, maxFan: 8, horseHitCount: 2, horseMode: 'per_horse_double' },
+    opts: { isTsumo: true, hasOpenMeld: false, baseStake: 1, maxFan: 8, horseCount: 4, horseHitCount: 2, horseMode: 'per_horse_double' },
   },
   {
     id: 'gd-qph',
     label: '清一色平胡',
     hand: '123456789p234p88p',
-    opts: { isTsumo: true, hasOpenMeld: false, baseStake: 2, maxFan: 8, horseHitCount: 1, horseMode: 'per_horse_double' },
+    opts: { isTsumo: true, hasOpenMeld: false, baseStake: 2, maxFan: 8, horseCount: 4, horseHitCount: 1, horseMode: 'per_horse_double' },
   },
   {
-    id: 'gd-13',
-    label: '十三幺',
-    hand: '19m19p19s12345677z',
-    opts: { isTsumo: true, hasOpenMeld: false, baseStake: 1, maxFan: 8, horseHitCount: 2, horseMode: 'per_horse_double' },
+    id: 'gd-wait13',
+    label: '13张查听牌',
+    hand: '123m456p789s2355p',
+    opts: { isTsumo: true, hasOpenMeld: false, baseStake: 1, maxFan: 8, horseCount: 4, horseHitCount: 0, horseMode: 'per_horse_double' },
   },
 ];
 
-export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
+export default function CnScoreCalcView({
+  rulePack,
+  showCodes,
+  externalDraft,
+  onClearDraft,
+  onSendToLedger,
+  onReportRuleBug,
+  onContextChange,
+}) {
   const isSichuan = rulePack === 'sichuan';
   const presets = isSichuan ? SC_PRESETS : GD_PRESETS;
 
@@ -66,6 +79,20 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
     setIsDemoHand(true);
   }, [isSichuan]);
 
+  // Apply hand pushed from ① 怎么胡 pattern gallery
+  useEffect(() => {
+    if (!externalDraft?.hand) return;
+    const p = parseHand(externalDraft.hand);
+    if (!p.error) {
+      setTiles(p.tiles);
+      setNotationInput(externalDraft.hand);
+      setOpts((prev) => ({ ...prev, ...(externalDraft.opts || {}) }));
+      setParseError('');
+      setIsDemoHand(false);
+    }
+    onClearDraft?.();
+  }, [externalDraft, onClearDraft]);
+
   const counts = useMemo(() => {
     const c = new Array(34).fill(0);
     for (const t of tiles) c[t]++;
@@ -76,6 +103,38 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
     if (tiles.length !== 14) return null;
     return isSichuan ? scoreSichuanHand(counts, opts) : scoreGuangdongHand(counts, opts);
   }, [counts, tiles.length, opts, isSichuan]);
+
+  const wait13 = useMemo(() => {
+    if (tiles.length !== 13) return null;
+    return analyzeHandWaits13(counts.slice(), rulePack, { hasOpenMeld: opts.hasOpenMeld });
+  }, [counts, tiles.length, rulePack, opts.hasOpenMeld]);
+
+  const nonWin14 = useMemo(() => {
+    if (tiles.length !== 14 || result?.valid) return null;
+    return analyzeNonWinning14(counts.slice(), rulePack);
+  }, [counts, tiles.length, result?.valid, rulePack]);
+
+  useEffect(() => {
+    if (result?.valid && !isDemoHand) {
+      trackEvent('calc_success', `${rulePack}:${result.effectiveFan}f`);
+    } else if (wait13?.status === 'tenpai' && !isDemoHand) {
+      trackEvent('wait_preview', `${rulePack}:${wait13.waits.length}w`);
+    }
+  }, [result?.valid, result?.effectiveFan, wait13?.status, wait13?.waits?.length, rulePack, isDemoHand]);
+
+  useEffect(() => {
+    const summary = result?.valid
+      ? `${result.effectiveFan}番 ${result.multiplier}倍 ${result.isTsumo ? `自摸每家${result.perPayer}` : `点炮${result.perPayer}`} (${result.items.map((i) => i.zh).join('+')})`
+      : wait13?.status === 'tenpai'
+        ? `13张听牌：${wait13.waits.map((w) => w.label).join('、')}`
+        : result?.reasonZh || `当前 ${tiles.length} 张`;
+    onContextChange?.({
+      handText: formatHand(tiles),
+      tileCount: tiles.length,
+      summary,
+      opts,
+    });
+  }, [tiles, result, wait13, opts, onContextChange]);
 
   function applyNotation(str) {
     setNotationInput(str);
@@ -123,6 +182,9 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
     setIsDemoHand(true);
   }
 
+  const horseCount = opts.horseCount ?? 4;
+  const horseHitCount = Math.min(opts.horseHitCount ?? 0, horseCount);
+
   const keyboardRows = isSichuan
     ? [
         { label: '万', range: [0, 9] },
@@ -138,7 +200,7 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
 
   return (
     <div className="space-y-3">
-      {/* Main Compact Calculator Card */}
+      {/* Main Pure Calculator Card */}
       <section className="bg-white rounded-xl border border-[#e7e9ec] overflow-hidden">
         {/* Top Utility Strip */}
         <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-[#f0f2f4]">
@@ -180,21 +242,23 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
               手牌 <strong className="text-white tabular-nums">{tiles.length}/14</strong>
               {isDemoHand ? (
                 <span className="ml-2 px-1.5 py-0.5 rounded bg-white/15 text-amber-200 text-[10px]">
-                  示例牌 · 点清空自选
+                  示例 · 点清空自选
                 </span>
               ) : (
                 tiles.length > 0 && <span className="ml-1.5 text-white/60">点牌删除</span>
               )}
             </span>
-            {tiles.length < 14 && (
-              <span className="text-amber-200 font-medium">还差 {14 - tiles.length} 张</span>
-            )}
+            {tiles.length === 13 ? (
+              <span className="text-amber-200 font-medium">13张实时查听牌</span>
+            ) : tiles.length < 13 ? (
+              <span className="text-white/75">点13张查听牌 · 14张算番</span>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-7 gap-1 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:gap-1.5 min-h-[64px]">
             {tiles.length === 0 ? (
               <span className="col-span-7 text-center text-xs text-white/70 self-center">
-                点下方牌面凑满 14 张即可算番
+                点下方牌面：选 13 张实时看听牌，选 14 张秒算番数
               </span>
             ) : (
               tiles.map((id, idx) => (
@@ -211,44 +275,103 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
           </div>
         </div>
 
-        {/* Instant Result Strip */}
+        {/* Live 13-Tile Wait Preview */}
+        {wait13 && (
+          <div
+            className={`px-3.5 py-3 border-b space-y-2 ${
+              wait13.status === 'tenpai'
+                ? 'bg-[#f7fbf9] border-[#e5efe9]'
+                : wait13.status === 'huazhu' || wait13.status === 'invalid'
+                  ? 'bg-[#fef2f2] border-[#fee2e2]'
+                  : 'bg-[#fafafa] border-[#f0f2f4]'
+            }`}
+          >
+            {wait13.status === 'tenpai' ? (
+              <>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="text-sm font-bold text-[#155e43]">
+                    已听牌！胡 {wait13.waits.length} 种（约剩 {wait13.totalRemaining} 张）
+                  </div>
+                  <span className="text-[11px] text-[#6b7b74]">{wait13.estimateNote}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {wait13.waits.map((w) => (
+                    <button
+                      key={w.tile}
+                      type="button"
+                      onClick={() => addTile(w.tile)}
+                      title={`点一下补上${w.label}直接算番`}
+                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white border border-[#cde3d7] hover:border-[#155e43] cursor-pointer"
+                    >
+                      <MahjongTile tileId={w.tile} size="xs" showCode={showCodes} />
+                      <div className="text-left">
+                        <div className="text-xs font-bold text-[#191919]">{w.label}</div>
+                        <div className="text-[10px] text-[#155e43]">剩 {w.remaining} 张</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                <div className="text-[11px] text-[#6b7b74]">点任意听牌即可补成 14 张直接算番</div>
+              </>
+            ) : wait13.status === 'huazhu' || wait13.status === 'invalid' ? (
+              <div className="text-xs font-medium text-[#b91c1c]">{wait13.reasonZh}</div>
+            ) : (
+              <div className="text-xs text-[#444444]">
+                尚未听牌：<strong>离听牌还差 {wait13.shanten} 步</strong>（需要换 {wait13.shanten} 张牌）。
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Instant 14-Tile Score Result OR Non-Winning Wait Hint */}
         {result &&
           (result.valid ? (
             <div className="px-3.5 py-3 bg-[#f7fbf9] border-b border-[#e5efe9] space-y-2.5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex items-baseline gap-2 flex-wrap">
-                  <span className="text-2xl font-bold text-[#155e43] tabular-nums">
-                    {result.isTsumo ? `每家 ${result.perPayer} 分` : `点炮 ${result.perPayer} 分`}
-                  </span>
-                  <span className="text-xs text-[#5b6b64] tabular-nums">
-                    {result.effectiveFan}番 · {result.multiplier}倍
-                    {result.isTsumo ? ` · 共赢 ${result.totalWin}` : ''}
-                  </span>
-                  {result.capped && (
-                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-medium">
-                      已封顶({result.rawFan}番)
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <span className="text-2xl font-bold text-[#155e43] tabular-nums">
+                      {result.isTsumo ? `每家 ${result.perPayer} 分` : `点炮 ${result.perPayer} 分`}
                     </span>
-                  )}
+                    <span className="text-xs text-[#5b6b64] tabular-nums">
+                      {result.effectiveFan === 0 ? '底番' : `${result.effectiveFan}番`} · {result.multiplier}倍
+                      {result.isTsumo ? ` · 共赢 ${result.totalWin}` : ''}
+                    </span>
+                    {result.capped && (
+                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-medium">
+                        已封顶({result.rawFan}番)
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap gap-1">
-                  {result.items.map((it, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2 py-0.5 rounded bg-white border border-[#dce6e0] text-[11px] text-[#2b3a33]"
-                    >
-                      {it.zh} <strong className="text-[#155e43]">+{it.fan}</strong>
-                    </span>
-                  ))}
-                  {!isSichuan && result.horseHitCount > 0 && (
-                    <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-[11px] font-medium text-amber-900">
-                      中{result.horseHitCount}马 {opts.horseMode === 'per_horse_double' ? `×${1 + result.horseHitCount}` : `+${result.horseHitCount * (opts.baseStake || 1)}`}
-                    </span>
-                  )}
-                </div>
+                {onSendToLedger && (
+                  <button
+                    type="button"
+                    onClick={() => onSendToLedger(result)}
+                    className="px-3 py-1.5 rounded-lg bg-[#155e43] hover:bg-[#104c36] text-white text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    记入账本 →
+                  </button>
+                )}
               </div>
 
-              {/* Clean Meld Groups */}
+              <div className="flex flex-wrap gap-1">
+                {result.items.map((it, idx) => (
+                  <span
+                    key={idx}
+                    className="px-2 py-0.5 rounded bg-white border border-[#dce6e0] text-[11px] text-[#2b3a33]"
+                  >
+                    {it.zh} <strong className="text-[#155e43]">{it.fan > 0 ? `+${it.fan}` : '底番'}</strong>
+                  </span>
+                ))}
+                {!isSichuan && result.horseHitCount > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-200 text-[11px] font-medium text-amber-900">
+                    中{result.horseHitCount}马 {opts.horseMode === 'per_horse_double' ? `×${1 + result.horseHitCount}` : `+${result.horseHitCount * (opts.baseStake || 1)}`}
+                  </span>
+                )}
+              </div>
+
               {Array.isArray(result.groups) && result.groups.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#e5efe9]">
                   <span className="text-[11px] text-[#7a8a82] mr-0.5">拆牌</span>
@@ -266,14 +389,40 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
               )}
             </div>
           ) : (
-            <div className="px-3.5 py-2.5 bg-[#fef2f2] border-b border-[#fee2e2] text-xs font-medium text-[#b91c1c]">
-              {result.reasonZh}
+            <div className="px-3.5 py-2.5 bg-[#fef2f2] border-b border-[#fee2e2] space-y-1.5 text-xs">
+              <div className="font-medium text-[#b91c1c]">{result.reasonZh}</div>
+              {nonWin14?.status === 'one_cut_to_tenpai' && (
+                <div className="text-[#33443c] bg-white/90 border border-[#f5d0d0] rounded-lg p-2 space-y-1">
+                  <div className="font-semibold text-[#155e43]">
+                    还没胡，但打出下面任意 1 张就能直接听牌：
+                  </div>
+                  {nonWin14.tenpaiCuts.map((c) => (
+                    <div key={c.discard} className="text-[11px]">
+                      打 <strong>{c.label}</strong> → 听{' '}
+                      <strong className="text-[#155e43]">
+                        {c.waits.map((w) => w.label).join('、')}
+                      </strong>
+                      （估算约剩 {c.totalRemaining} 张）
+                    </div>
+                  ))}
+                  <div className="text-[10px] text-[#888888]">{nonWin14.estimateNote}</div>
+                </div>
+              )}
+              {nonWin14?.status === 'huazhu' && (
+                <div className="text-[11px] text-[#7f1d1d]">
+                  定缺建议：优先 <strong>{nonWin14.recommendedVoidLabel}</strong>，先打出 <strong>{nonWin14.bestDiscardLabel}</strong>。
+                </div>
+              )}
+              {nonWin14?.status === 'not_tenpai' && (
+                <div className="text-[11px] text-[#7f1d1d]">
+                  当前离听牌还差 <strong>{nonWin14.shanten} 步</strong>（需换 {nonWin14.shanten} 张牌）。
+                </div>
+              )}
             </div>
           ))}
 
-        {/* Compact WeChat Form Controls */}
+        {/* Compact Form Controls */}
         <div className="px-3.5 py-2.5 border-b border-[#f0f2f4] flex flex-wrap items-center gap-2 text-xs">
-          {/* Tsumo / Ron Segmented Control */}
           <div className="inline-flex rounded-lg bg-[#f0f2f4] p-0.5">
             <button
               type="button"
@@ -296,23 +445,47 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
           </div>
 
           {!isSichuan && (
-            <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f4f5f7] text-[#333333]">
-              <span className="text-[#666666]">中马</span>
-              <select
-                value={opts.horseHitCount ?? 0}
-                onChange={(e) => setOpts((o) => ({ ...o, horseHitCount: Number(e.target.value) }))}
-                className="bg-transparent font-semibold outline-none cursor-pointer"
-              >
-                {[0, 1, 2, 3, 4, 5, 6].map((n) => (
-                  <option key={n} value={n}>
-                    {n}匹
-                  </option>
-                ))}
-              </select>
-            </label>
+            <>
+              <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#f4f5f7] text-[#333333]">
+                <span className="text-[#666666]">买马</span>
+                <select
+                  value={horseCount}
+                  onChange={(e) => {
+                    const nextMax = Number(e.target.value);
+                    setOpts((o) => ({
+                      ...o,
+                      horseCount: nextMax,
+                      horseHitCount: Math.min(o.horseHitCount ?? 0, nextMax),
+                    }));
+                  }}
+                  className="bg-transparent font-semibold outline-none cursor-pointer"
+                >
+                  {[2, 4, 6].map((n) => (
+                    <option key={n} value={n}>
+                      {n}匹
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#f4f5f7] text-[#333333]">
+                <span className="text-[#666666]">中</span>
+                <select
+                  value={horseHitCount}
+                  onChange={(e) => setOpts((o) => ({ ...o, horseHitCount: Number(e.target.value) }))}
+                  className="bg-transparent font-semibold outline-none cursor-pointer"
+                >
+                  {Array.from({ length: horseCount + 1 }, (_, n) => (
+                    <option key={n} value={n}>
+                      {n}匹
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
           )}
 
-          <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f4f5f7] text-[#333333]">
+          <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#f4f5f7] text-[#333333]">
             <span className="text-[#666666]">底分</span>
             <input
               type="number"
@@ -385,8 +558,19 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
                   >
                     金钩钓：{opts.isJinGou ? '是' : '否'}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setOpts((o) => ({ ...o, isHaiDi: !o.isHaiDi }))}
+                    className={`px-2.5 py-1 rounded-md border cursor-pointer ${
+                      opts.isHaiDi
+                        ? 'bg-[#155e43] text-white border-[#155e43]'
+                        : 'bg-white text-[#444444] border-[#dcdfe6]'
+                    }`}
+                  >
+                    海底捞月：{opts.isHaiDi ? '是' : '否'}
+                  </button>
                   <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-[#dcdfe6]">
-                    <span className="text-[#666666]">加根</span>
+                    <span className="text-[#666666]">额外杠根</span>
                     <input
                       type="number"
                       min="0"
@@ -403,9 +587,9 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
                       onChange={(e) => setOpts((o) => ({ ...o, maxFan: Number(e.target.value) }))}
                       className="bg-transparent font-semibold outline-none cursor-pointer"
                     >
-                      <option value={3}>3番</option>
-                      <option value={4}>4番</option>
-                      <option value={5}>5番</option>
+                      <option value={3}>3番 (8倍)</option>
+                      <option value={4}>4番 (16倍)</option>
+                      <option value={5}>5番 (32倍)</option>
                       <option value={0}>不封顶</option>
                     </select>
                   </label>
@@ -413,14 +597,14 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
               ) : (
                 <>
                   <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-[#dcdfe6]">
-                    <span className="text-[#666666]">算马</span>
+                    <span className="text-[#666666]">算马公式</span>
                     <select
                       value={opts.horseMode || 'per_horse_double'}
                       onChange={(e) => setOpts((o) => ({ ...o, horseMode: e.target.value }))}
                       className="bg-transparent font-semibold outline-none cursor-pointer"
                     >
-                      <option value="per_horse_double">每马翻倍</option>
-                      <option value="add_base">每马加底</option>
+                      <option value="per_horse_double">每中1马+1倍(线性)</option>
+                      <option value="add_base">每中1马+1底</option>
                     </select>
                   </label>
                   <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-[#dcdfe6]">
@@ -478,10 +662,25 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
             </div>
           ))}
         </div>
-      </section>
 
-      {/* 4-Player Table Score Ledger */}
-      <TableLedger rulePack={rulePack} latestResult={result} isDemoHand={isDemoHand} onToast={onToast} />
+        {/* Scope Declaration + Rule Bug Report */}
+        <div className="px-3.5 py-2 bg-[#fafafa] border-t border-[#f0f2f4] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#777777]">
+          <span>
+            {isSichuan
+              ? '当前口径：成都血战 · 108张无字 · 缺一门 · 2^n翻倍'
+              : '当前口径：广麻推倒胡/鸡平胡 · 136张无花 · 暂不含红中/翻鬼'}
+          </span>
+          {onReportRuleBug && (
+            <button
+              type="button"
+              onClick={onReportRuleBug}
+              className="text-[#155e43] font-medium hover:underline cursor-pointer shrink-0"
+            >
+              规则不符？报错
+            </button>
+          )}
+        </div>
+      </section>
 
       {/* Minimal Reference Accordion */}
       <details className="bg-white border border-[#e7e9ec] rounded-xl px-3.5 py-3 text-xs text-[#444444]">
@@ -490,9 +689,9 @@ export default function CnScoreCalcView({ rulePack, showCodes, onToast }) {
         </summary>
         {isSichuan ? (
           <div className="mt-2.5 pt-2.5 border-t border-[#f0f2f4] space-y-1 text-[#555555]">
-            <div><strong>0番 (1倍)</strong>：平胡（缺一门）</div>
-            <div><strong>1番 (2倍)</strong>：对对胡、每根 +1 番</div>
-            <div><strong>2番 (4倍)</strong>：清一色、暗七对、全带幺</div>
+            <div><strong>底番 (1倍)</strong>：平胡（缺一门）</div>
+            <div><strong>1番 (2倍)</strong>：对对胡、每根 +1 番、金钩钓(+1番)</div>
+            <div><strong>2番 (4倍)</strong>：清一色、暗七对、全带幺九</div>
             <div><strong>3番 (8倍)</strong>：清对、龙七对、将对(2/5/8)</div>
             <div><strong>4番 (16倍)</strong>：清七对、清带幺（清龙七对 5番 32倍）</div>
           </div>

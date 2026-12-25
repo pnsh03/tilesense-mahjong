@@ -859,3 +859,400 @@ export function buildChineseExplanation({ analysis, chosenDiscard, lang = 'zh' }
 
   return lines.join('\n');
 }
+
+/**
+ * Analyze a 13-tile hand for live wait detection (used in ③ 算番 before a 14th tile is picked).
+ * Returns exact waits + remaining count estimated purely from the player's own 13 tiles.
+ */
+export function analyzeHandWaits13(counts13, rulePack = 'sichuan', options = {}) {
+  const n = totalTiles(counts13);
+  if (n !== 13) {
+    return { status: 'incomplete', tileCount: n, waits: [], totalRemaining: 0 };
+  }
+
+  const isSichuan = rulePack === 'sichuan';
+  const { voidSuit = null, hasOpenMeld = false } = options;
+
+  if (isSichuan) {
+    for (let i = 27; i < 34; i++) {
+      if (counts13[i] > 0) {
+        return {
+          status: 'invalid',
+          reasonZh: '川麻 108 张不含字牌（东南西北中发白）',
+          waits: [],
+          totalRemaining: 0,
+        };
+      }
+    }
+
+    const suits = presentNumberSuits(counts13);
+    if (suits.length >= 3) {
+      return {
+        status: 'huazhu',
+        shanten: 1,
+        reasonZh: '手里三门齐（花猪），必须先打光缺门才能听牌',
+        waits: [],
+        totalRemaining: 0,
+      };
+    }
+
+    if (voidSuit && hasAnyTileInSuit(counts13, voidSuit)) {
+      const shObj = calcSichuanShanten(counts13, voidSuit);
+      return {
+        status: 'has_void',
+        shanten: shObj.shanten,
+        reasonZh: `手里还有缺门牌（${SUIT_LABELS_ZH[voidSuit]}），打光后才能听牌`,
+        waits: [],
+        totalRemaining: 0,
+      };
+    }
+
+    const allowedSuits =
+      suits.length === 2 ? new Set(suits) : new Set(SUIT_LIST.filter((s) => s !== voidSuit));
+    const waits = [];
+    let totalRemaining = 0;
+
+    for (let t = 0; t < 27; t++) {
+      if (!allowedSuits.has(suitOf(t))) continue;
+      if (counts13[t] >= 4) continue;
+      counts13[t]++;
+      const wins = hasOpenMeld
+        ? decomposeRegularHand(counts13).length > 0 && presentNumberSuits(counts13).length <= 2
+        : isSichuanWinningHand(counts13, voidSuit);
+      counts13[t]--;
+      if (wins) {
+        const remaining = 4 - counts13[t];
+        waits.push({ tile: t, code: tileCode(t), label: tileShortLabel(t, 'zh'), remaining });
+        totalRemaining += remaining;
+      }
+    }
+
+    if (waits.length > 0) {
+      return {
+        status: 'tenpai',
+        shanten: 0,
+        waits,
+        totalRemaining,
+        estimateNote: '按自己手牌估算（未扣他家已出牌）',
+      };
+    }
+
+    const effectiveVoid = voidSuit || SUIT_LIST.find((s) => !suits.includes(s)) || 'm';
+    const shObj = calcSichuanShanten(counts13, effectiveVoid);
+    return {
+      status: 'not_tenpai',
+      shanten: Math.max(1, shObj.shanten),
+      waits: [],
+      totalRemaining: 0,
+    };
+  }
+
+  // Guangdong (136 tiles)
+  const waits = [];
+  let totalRemaining = 0;
+  for (let t = 0; t < 34; t++) {
+    if (counts13[t] >= 4) continue;
+    counts13[t]++;
+    const wins = hasOpenMeld
+      ? decomposeRegularHand(counts13).length > 0
+      : isGuangdongWinningHand(counts13);
+    counts13[t]--;
+    if (wins) {
+      const remaining = 4 - counts13[t];
+      waits.push({ tile: t, code: tileCode(t), label: tileShortLabel(t, 'zh'), remaining });
+      totalRemaining += remaining;
+    }
+  }
+
+  if (waits.length > 0) {
+    return {
+      status: 'tenpai',
+      shanten: 0,
+      waits,
+      totalRemaining,
+      estimateNote: '按自己手牌估算（未扣他家已出牌）',
+    };
+  }
+
+  const shObj = calcGuangdongShanten(counts13);
+  return {
+    status: 'not_tenpai',
+    shanten: Math.max(1, shObj.shanten),
+    waits: [],
+    totalRemaining: 0,
+  };
+}
+
+/**
+ * Analyze a 14-tile hand that is NOT yet winning (shows how many swaps from tenpai + tenpai cuts).
+ */
+export function analyzeNonWinning14(counts14, rulePack = 'sichuan', options = {}) {
+  const n = totalTiles(counts14);
+  if (n !== 14) return null;
+
+  if (rulePack === 'sichuan') {
+    for (let i = 27; i < 34; i++) {
+      if (counts14[i] > 0) return null;
+    }
+    const suits = presentNumberSuits(counts14);
+    if (suits.length >= 3) {
+      const dq = analyzeSichuanDingque(counts14);
+      const rec = dq.options[0];
+      return {
+        status: 'huazhu',
+        recommendedVoid: dq.recommendedSuit,
+        recommendedVoidLabel: rec.labelZh,
+        bestDiscard: rec.bestDiscard,
+        bestDiscardLabel: tileShortLabel(rec.bestDiscard, 'zh'),
+        shanten: Math.max(1, rec.bestShanten),
+        tenpaiCuts: [],
+      };
+    }
+    const effectiveVoid = options.voidSuit || SUIT_LIST.find((s) => !suits.includes(s)) || 'm';
+    const analysis = analyzeSichuanHand14(counts14, effectiveVoid);
+    const tenpaiCuts = analysis.candidates
+      .filter((c) => c.shanten === 0 && !c.mustCutVoidViolation && c.ukeireTotal > 0)
+      .slice(0, 3)
+      .map((c) => ({
+        discard: c.discard,
+        label: tileShortLabel(c.discard, 'zh'),
+        waits: c.ukeireTiles.map((u) => ({
+          tile: u.tile,
+          label: tileShortLabel(u.tile, 'zh'),
+          remaining: u.remaining,
+        })),
+        totalRemaining: c.ukeireTotal,
+      }));
+    return {
+      status: tenpaiCuts.length > 0 ? 'one_cut_to_tenpai' : 'not_tenpai',
+      shanten: analysis.bestShanten,
+      tenpaiCuts,
+      estimateNote: '按自己手牌估算（未扣他家已出牌）',
+    };
+  }
+
+  const analysis = analyzeGuangdongHand14(counts14);
+  const tenpaiCuts = analysis.candidates
+    .filter((c) => c.shanten === 0 && c.ukeireTotal > 0)
+    .slice(0, 3)
+    .map((c) => ({
+      discard: c.discard,
+      label: tileShortLabel(c.discard, 'zh'),
+      waits: c.ukeireTiles.map((u) => ({
+        tile: u.tile,
+        label: tileShortLabel(u.tile, 'zh'),
+        remaining: u.remaining,
+      })),
+      totalRemaining: c.ukeireTotal,
+    }));
+  return {
+    status: tenpaiCuts.length > 0 ? 'one_cut_to_tenpai' : 'not_tenpai',
+    shanten: analysis.bestShanten,
+    tenpaiCuts,
+    estimateNote: '按自己手牌估算（未扣他家已出牌）',
+  };
+}
+
+/**
+ * Canonical rule catalogs — shared by ① 怎么胡 gallery/reference AND unit-tested against ③ scorer!
+ */
+export const SICHUAN_RULE_CATALOG = {
+  patterns: [
+    {
+      id: 'pinghu',
+      name: '平胡（底番 / 1倍）',
+      fanLabel: '底番 · 1倍',
+      fan: 0,
+      desc: '缺一门，凑齐 4 组顺子/刻子 + 1 对将即可胡。',
+      hand: '123m456m789m234p55p',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 5 },
+    },
+    {
+      id: 'duiduihu',
+      name: '对对胡（大对子）',
+      fanLabel: '1番 · 2倍',
+      fan: 1,
+      desc: '4 组全都是刻子（3 张一样），再加 1 对将。',
+      hand: '111m333m666m444p99p',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 5 },
+    },
+    {
+      id: 'qingyise',
+      name: '清一色',
+      fanLabel: '2番 · 4倍',
+      fan: 2,
+      desc: '14 张全是一种花色（全万、全筒或全条）。',
+      hand: '123m456m789m234m88m',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 5 },
+    },
+    {
+      id: 'qidui',
+      name: '暗七对',
+      fanLabel: '2番 · 4倍',
+      fan: 2,
+      desc: '不碰不杠，手牌刚好凑齐 7 个对子。',
+      hand: '11m33m55m77m22p44p88p',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 5 },
+    },
+    {
+      id: 'daiyao',
+      name: '全带幺九',
+      fanLabel: '2番 · 4倍',
+      fan: 2,
+      desc: '每组面子和将牌里都带 1 或 9（如 123、789、111、99）。',
+      hand: '123m789m111p789p99p',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 5 },
+    },
+    {
+      id: 'gen',
+      name: '带根（四张同牌 / 杠）',
+      fanLabel: '每根 +1番',
+      fan: 1,
+      desc: '手牌或碰杠凑齐 4 张一样的牌，每有 1 根多加 1 番。',
+      hand: '111123m567m234p88p',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 5 },
+    },
+    {
+      id: 'longqidui',
+      name: '龙七对（七对带 1 根）',
+      fanLabel: '3番 · 8倍',
+      fan: 3,
+      desc: '暗七对里包含 4 张一样的牌（算 2 对 + 1 根）。',
+      hand: '1111m33m55m22p44p88p',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 5 },
+    },
+    {
+      id: 'jiangdui',
+      name: '将对（全 2/5/8 大对子）',
+      fanLabel: '3番 · 8倍',
+      fan: 3,
+      desc: '14 张全部由 2、5、8 组成的对对胡。',
+      hand: '222m555m888m222p55p',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 5 },
+    },
+    {
+      id: 'qingqidui',
+      name: '清七对',
+      fanLabel: '4番 · 16倍',
+      fan: 4,
+      desc: '清一色 + 暗七对叠加（2 + 2 = 4 番）。',
+      hand: '11m22m33m44m66m77m99m',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 5 },
+    },
+    {
+      id: 'qinglongqidui',
+      name: '清龙七对',
+      fanLabel: '5番 · 32倍',
+      fan: 5,
+      desc: '清一色 + 暗七对 + 1 根叠加（2 + 2 + 1 = 5 番）。',
+      hand: '1111m22m33m44m55m66m',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 5 },
+    },
+    {
+      id: 'jingoudiao',
+      name: '金钩钓（单钓将）',
+      fanLabel: '+1番（对对胡叠加）',
+      fan: 2,
+      desc: '4 组全碰/杠出去，手里只剩 1 张单钓胡将牌（1番对对胡 + 1番金钩钓 = 2番）。',
+      hand: '111m333m666m444p99p',
+      opts: { isTsumo: false, hasOpenMeld: true, isJinGou: true, maxFan: 5 },
+    },
+    {
+      id: 'gangkai',
+      name: '杠上开花',
+      fanLabel: '+1番（自带自摸）',
+      fan: 2,
+      desc: '开杠补牌直接自摸胡牌（杠开 +1番，再叠加自摸加番/加底）。',
+      hand: '123m456m789m234p55p',
+      opts: { isTsumo: true, tsumoMode: 'jiafan', isGangKai: true, maxFan: 5 },
+    },
+  ],
+  modifiers: [
+    { id: 'tsumo', name: '自摸加番 / 加底', desc: '成都常见自摸 +1 番，也可在算番规则里切「自摸加 1 底」。' },
+    { id: 'open_meld', name: '碰 / 杠副露', desc: '川麻只能碰和杠、不能吃；碰杠后不能算暗七对。' },
+    { id: 'haidi', name: '海底捞月', desc: '摸牌墙最后一张自摸胡牌，+1 番。' },
+    { id: 'max_fan', name: '封顶（3/4/5番/不封顶）', desc: '超出封顶番数按封顶倍率算分，默认 4 番（16倍）或 5 番（32倍）。' },
+  ],
+};
+
+export const GUANGDONG_RULE_CATALOG = {
+  patterns: [
+    {
+      id: 'jihu',
+      name: '鸡胡（基础胡 / 1倍）',
+      fanLabel: '0番 · 1倍',
+      fan: 0,
+      desc: '满足 4 组面子 + 1 对将即可胡（含字牌刻子或混搭顺刻）。',
+      hand: '123m456p789s111z22m',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 8, horseHitCount: 0 },
+    },
+    {
+      id: 'pinghu_gd',
+      name: '平胡（全顺子无字将）',
+      fanLabel: '1番 · 2倍',
+      fan: 1,
+      desc: '4 组全为数字顺子，且将牌不是字牌。',
+      hand: '123m456p789s234m88p',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 8, horseHitCount: 0 },
+    },
+    {
+      id: 'dragon_tri',
+      name: '三元牌刻子（中/发/白）',
+      fanLabel: '每组 +1番',
+      fan: 1,
+      desc: '手里有红中、发财或白板刻子，每有一组 +1 番。',
+      hand: '123m456p789s777z22m',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 8, horseHitCount: 0 },
+    },
+    {
+      id: 'pengpenghu',
+      name: '碰碰胡',
+      fanLabel: '2番 · 4倍',
+      fan: 2,
+      desc: '4 组全为刻子（含风牌/字牌刻子）+ 1 对将。',
+      hand: '111m333p555s222z88m',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 8, horseHitCount: 0 },
+    },
+    {
+      id: 'hunyise',
+      name: '混一色',
+      fanLabel: '2番 · 4倍',
+      fan: 2,
+      desc: '只有 1 种数字花色 + 字牌（东南西北中发白）。',
+      hand: '123m456m789m111z22z',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 8, horseHitCount: 0 },
+    },
+    {
+      id: 'qingyise_gd',
+      name: '清一色',
+      fanLabel: '4番 · 16倍',
+      fan: 4,
+      desc: '14 张全为同一种数字花色，无字牌（纯顺子可再叠平胡 +1 番）。',
+      hand: '111p234p567p789p22p',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 8, horseHitCount: 0 },
+    },
+    {
+      id: 'qixiaodui',
+      name: '七小对 / 豪华七小对',
+      fanLabel: '4番起（每4张 +2番）',
+      fan: 6,
+      desc: '门清 7 个对子（4番）；含 4 张同牌为豪华七小对，每组四张再 +2 番。',
+      hand: '1111m33p55p77s22z55z',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 8, horseHitCount: 0 },
+    },
+    {
+      id: 'shisanyao',
+      name: '十三幺（爆棚）',
+      fanLabel: '封顶爆棚（8番）',
+      fan: 8,
+      desc: '1/9 万筒条 + 东南西北中发白各 1 张，加其中任意 1 张成对。',
+      hand: '19m19p19s12345677z',
+      opts: { isTsumo: false, hasOpenMeld: false, maxFan: 8, horseHitCount: 0 },
+    },
+  ],
+  modifiers: [
+    { id: 'horse', name: '买马（2 / 4 / 6 匹）', desc: '每中 1 马可按「线性 +1 倍（原分 × (1+中马数)）」或「每马 +1 底」结算。' },
+    { id: 'open_meld_gd', name: '吃 / 碰 / 杠副露', desc: '广麻可吃可碰可杠；有副露时不可算七小对或十三幺。' },
+    { id: 'max_fan_gd', name: '爆棚封顶（6番 / 8番）', desc: '大牌超出封顶番数时按爆棚封顶算分。' },
+  ],
+};

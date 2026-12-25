@@ -1,37 +1,59 @@
-import React, { useState } from 'react';
-import { MessageSquarePlus, X, CheckCircle2, Copy, Loader2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
 import { copyText } from '../utils/copyText.js';
+import { formatDiagnosticsText } from '../utils/diagnostics.js';
 
 const CATEGORIES = [
   { id: 'rule_bug', label: '算番 / 规则有出入' },
-  { id: 'feature', label: '想要新功能（如赖子/联机）' },
-  { id: 'mobile_ux', label: '手机排版 / 操作别扭' },
-  { id: 'praise_or_other', label: '其他建议 / 吐槽' },
+  { id: 'learn_ux', label: '入门教学没看懂' },
+  { id: 'mobile_ux', label: '手机排版 / 操作卡手' },
+  { id: 'feature', label: '其他建议 / 想要功能' },
 ];
 
-export default function FeedbackModal({ open, rulePack, activeTab, onClose, onToast }) {
-  const [category, setCategory] = useState('rule_bug');
+export default function FeedbackModal({
+  open,
+  rulePack,
+  activeTab,
+  initialCategory = 'rule_bug',
+  calcContext = null,
+  onClose,
+  onToast,
+}) {
+  const [category, setCategory] = useState(initialCategory);
   const [nickname, setNickname] = useState('');
   const [content, setContent] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedText, setSubmittedText] = useState('');
-  const [persistedRemotely, setPersistedRemotely] = useState(true);
+
+  useEffect(() => {
+    if (open) {
+      setCategory(initialCategory || 'rule_bug');
+    }
+  }, [open, initialCategory]);
 
   if (!open) return null;
 
   const catLabel = CATEGORIES.find((c) => c.id === category)?.label || category;
+  const diagText = formatDiagnosticsText({ rulePack, activeTab, calcContext });
+
+  function buildFullText() {
+    return [
+      '【牌感内测反馈】',
+      `分类：${catLabel}`,
+      `称呼：${nickname.trim() || '牌友'}`,
+      `内容：${content.trim() || '（仅附上诊断信息）'}`,
+      '--- 诊断上下文 ---',
+      diagText,
+    ].join('\n');
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
     if (!content.trim()) return;
     setSubmitting(true);
-
-    const summaryText = `【TileSense 牌友反馈】\n分类：${catLabel}\n玩法：${
-      rulePack === 'sichuan' ? '四川血战' : '广东麻将'
-    }（页面：${activeTab}）\n称呼：${nickname.trim() || '匿名牌友'}\n内容：${content.trim()}`;
+    const fullText = buildFullText();
 
     try {
-      const res = await fetch('/api/feedback', {
+      await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -41,32 +63,22 @@ export default function FeedbackModal({ open, rulePack, activeTab, onClose, onTo
           content: content.trim(),
           rulePack,
           activeTab,
+          diagnostics: diagText,
         }),
-      });
-      const data = await res.json().catch(() => ({}));
-      setPersistedRemotely(Boolean(res.ok && data.stored !== false));
-      setSubmittedText(summaryText);
-      onToast(
-        res.ok && data.stored !== false
-          ? '收到你的建议啦！非常感谢帮忙内测'
-          : '已整理好反馈文案，点下方按钮一键复制发微信给作者！',
-        'success'
-      );
-    } catch {
-      setPersistedRemotely(false);
-      setSubmittedText(summaryText);
+      }).catch(() => null);
+      setSubmittedText(fullText);
+      onToast?.('反馈已整理好，点按钮复制发微信即可', 'success');
     } finally {
       setSubmitting(false);
     }
   }
 
-  function handleCopyWechat() {
-    copyText(submittedText).then((ok) => {
-      if (ok) {
-        onToast('已复制反馈内容，直接粘贴到微信发给作者就行！', 'success');
-      } else {
-        onToast('复制失败，请长按上方文字复制', 'error');
-      }
+  function handleCopy(textToCopy) {
+    copyText(textToCopy).then((ok) => {
+      onToast?.(
+        ok ? '已复制（含手牌与版本诊断信息），直接粘微信发给作者' : '复制失败，请长按上方文字复制',
+        ok ? 'success' : 'error'
+      );
     });
   }
 
@@ -77,78 +89,54 @@ export default function FeedbackModal({ open, rulePack, activeTab, onClose, onTo
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white border border-[#e4dfd3] rounded-3xl max-w-md w-full p-6 shadow-2xl relative">
-        <button
-          type="button"
-          onClick={resetAndClose}
-          className="absolute top-4 right-4 p-1.5 rounded-lg text-[#6a7a73] hover:bg-[#f4f0e6] cursor-pointer"
-        >
-          <X className="w-5 h-5" />
-        </button>
+    <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+      <div className="bg-white border border-[#e7e9ec] rounded-xl max-w-md w-full p-5 shadow-xl space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-[15px] font-bold text-[#191919]">内测反馈 / 规则报错</h3>
+          <button
+            type="button"
+            onClick={resetAndClose}
+            className="text-xs text-[#888888] hover:text-[#191919] px-1.5 py-0.5 cursor-pointer"
+          >
+            关闭
+          </button>
+        </div>
 
         {submittedText ? (
-          <div className="py-3 space-y-4 text-center">
-            <CheckCircle2 className="w-11 h-11 text-emerald-600 mx-auto" />
-            <div>
-              <h3 className="text-lg font-extrabold text-[#182620]">
-                {persistedRemotely ? '反馈已提交成功，多谢老铁！' : '反馈已整理好！'}
-              </h3>
-              <p className="text-xs text-[#54645d] mt-1 leading-relaxed">
-                {persistedRemotely
-                  ? '你的建议已经记录进后台，我今晚就会看并优先改掉卡点。也可以顺手复制到微信群一起讨论：'
-                  : '点击下方按钮直接复制，发到微信给作者就能第一时间改！'}
-              </p>
-            </div>
-
-            <div className="text-left text-xs bg-[#f9f6ef] border border-[#e6e0d2] rounded-xl p-3 whitespace-pre-line text-[#2a3b34]">
+          <div className="space-y-3 text-xs">
+            <div className="text-[#155e43] font-semibold">已生成带手牌与版本上下文的反馈文本：</div>
+            <pre className="bg-[#f7f8fa] border border-[#e7e9ec] rounded-lg p-3 whitespace-pre-wrap font-sans text-[#333333] max-h-52 overflow-y-auto">
               {submittedText}
-            </div>
-
+            </pre>
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={handleCopyWechat}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
+                onClick={() => handleCopy(submittedText)}
+                className="flex-1 py-2 rounded-lg bg-[#155e43] text-white font-semibold cursor-pointer"
               >
-                <Copy className="w-3.5 h-3.5" />
-                复制发微信给作者
+                一键复制发微信
               </button>
               <button
                 type="button"
                 onClick={resetAndClose}
-                className="px-4 py-2.5 rounded-xl border border-[#dcd5c5] text-xs font-semibold text-[#33443c] cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-[#dcdfe6] text-[#555555] cursor-pointer"
               >
                 完成
               </button>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="flex items-center gap-2 text-emerald-800 text-xs font-bold">
-              <MessageSquarePlus className="w-4 h-4 text-amber-500" />
-              牌友内测吐槽 & 许愿箱（无需注册）
-            </div>
-            <div>
-              <h3 className="text-lg font-extrabold text-[#182620]">
-                哪里算得不对、不好用，直接开喷！
-              </h3>
-              <p className="text-xs text-[#5d6d66] mt-0.5">
-                比如：“我们深圳广麻带红中赖子怎么算”“手机上牌太小”“想要 4 人联机打牌”——越直接越帮大忙。
-              </p>
-            </div>
-
-            {/* Category Pills */}
-            <div className="grid grid-cols-2 gap-2">
+          <form onSubmit={handleSubmit} className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-1.5">
               {CATEGORIES.map((c) => (
                 <button
                   key={c.id}
                   type="button"
                   onClick={() => setCategory(c.id)}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold border text-left transition cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg border text-left font-medium cursor-pointer ${
                     category === c.id
-                      ? 'bg-[#0c3b2e] text-amber-300 border-[#0c3b2e]'
-                      : 'bg-[#f8f5ee] text-[#33443c] border-[#dfd8c8] hover:bg-[#efeadd]'
+                      ? 'bg-[#eef6f2] text-[#155e43] border-[#9fd0bc]'
+                      : 'bg-[#fafafa] text-[#555555] border-[#e7e9ec]'
                   }`}
                 >
                   {c.label}
@@ -156,32 +144,44 @@ export default function FeedbackModal({ open, rulePack, activeTab, onClose, onTo
               ))}
             </div>
 
-            <div className="space-y-2.5">
-              <textarea
-                required
-                rows={4}
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                placeholder="说说你刚才测到的问题、你们当地的麻将规则细节，或者你最想要什么功能..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[#dcd5c5] text-sm outline-none focus:border-emerald-700 resize-none"
-              />
-              <input
-                type="text"
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                placeholder="你的称呼 / 微信昵称（选填，方便我改完找你复测）"
-                className="w-full px-3.5 py-2 rounded-xl border border-[#dcd5c5] text-xs outline-none focus:border-emerald-700"
-              />
+            <textarea
+              required
+              rows={3}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="直接写哪里算错了、哪里没看懂，或者你们本地的规则口径…"
+              className="w-full px-3 py-2 rounded-lg border border-[#dcdfe6] text-xs outline-none focus:border-[#155e43] resize-none"
+            />
+
+            <input
+              type="text"
+              value={nickname}
+              onChange={(e) => setNickname(e.target.value)}
+              placeholder="称呼（选填）"
+              className="w-full px-3 py-1.5 rounded-lg border border-[#dcdfe6] text-xs outline-none focus:border-[#155e43]"
+            />
+
+            <div className="rounded-lg bg-[#f7f8fa] border border-[#ebedf0] p-2.5 text-[11px] text-[#666666] whitespace-pre-line">
+              <div className="font-semibold text-[#444444] mb-1">将自动附带以下上下文（方便复现）：</div>
+              {diagText}
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting || !content.trim()}
-              className="w-full py-3 rounded-xl bg-[#0c3b2e] hover:bg-[#12503f] text-white font-bold text-sm cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              提交建议给作者
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={submitting || !content.trim()}
+                className="flex-1 py-2 rounded-lg bg-[#155e43] text-white font-semibold disabled:opacity-45 cursor-pointer"
+              >
+                {submitting ? '整理中…' : '生成反馈发微信'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCopy(buildFullText())}
+                className="px-3 py-2 rounded-lg border border-[#dcdfe6] text-[#444444] cursor-pointer"
+              >
+                直接复制诊断
+              </button>
+            </div>
           </form>
         )}
       </div>
