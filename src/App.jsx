@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import HowToWinView from './components/HowToWinView.jsx';
+import UsageGuideModal, { FirstVisitGuideBanner } from './components/UsageGuideModal.jsx';
 
 const CnScoreCalcView = lazy(() => import('./components/CnScoreCalcView.jsx'));
 const TableLedger = lazy(() => import('./components/TableLedger.jsx'));
@@ -68,6 +69,14 @@ export default function App() {
   const lang = 'zh';
   const [showCodes, setShowCodes] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [showFirstGuide, setShowFirstGuide] = useState(() => {
+    try {
+      return localStorage.getItem('ts_guide_seen_v2') !== '1';
+    } catch {
+      return true;
+    }
+  });
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackCategory, setFeedbackCategory] = useState('rule_bug');
@@ -162,6 +171,15 @@ export default function App() {
     setMenuOpen(false);
   }, []);
 
+  const handleDismissFirstGuide = useCallback(() => {
+    setShowFirstGuide(false);
+    try {
+      localStorage.setItem('ts_guide_seen_v2', '1');
+    } catch {
+      // ignore
+    }
+  }, []);
+
   return (
     <div className="min-h-screen flex flex-col bg-[#f5f6f7] text-[#191919]">
       {/* 360px-Safe Compact Header (<= 240px content width, zero wrap) */}
@@ -204,6 +222,16 @@ export default function App() {
                   onClick={() => setMenuOpen(false)}
                 />
                 <div className="absolute right-0 top-9 z-50 w-28 bg-white border border-[#e7e9ec] rounded-lg shadow-lg py-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGuideOpen(true);
+                      setMenuOpen(false);
+                    }}
+                    className="w-full text-left px-3 py-2 hover:bg-[#f5f6f7] text-[#155e43] font-semibold cursor-pointer"
+                  >
+                    使用说明
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -255,6 +283,13 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-3xl w-full mx-auto px-3 py-3 sm:py-4">
+        {showFirstGuide && (
+          <FirstVisitGuideBanner
+            onDismiss={handleDismissFirstGuide}
+            onJumpTab={(nextTab) => setTab(nextTab)}
+            onOpenFullGuide={() => setGuideOpen(true)}
+          />
+        )}
         <ErrorBoundary>
           <Suspense fallback={<TabLoadingFallback />}>
             {tab === 'learn' && (
@@ -322,6 +357,12 @@ export default function App() {
           {toast.message}
         </div>
       )}
+
+      <UsageGuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onJumpTab={(nextTab) => setTab(nextTab)}
+      />
 
       <Suspense fallback={null}>
         {feedbackOpen && (
